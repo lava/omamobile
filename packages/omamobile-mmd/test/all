@@ -35,6 +35,8 @@ for f in usr/bin/omamobile-mmd usr/bin/omamobile-call-audio \
          usr/share/licenses/omamobile-mmd/LICENSE; do
   [[ -e $stage/$f ]] || fail "staged $f"
 done
+[[ $(readlink "$stage/usr/lib/systemd/user/graphical-session.target.wants/omamobile-call-audio.service") == ../omamobile-call-audio.service ]] \
+  || fail "staged graphical-session.target.wants link for omamobile-call-audio.service"
 python3 "$stage/usr/bin/omamobile-mmd" --help >/dev/null || fail "the staged daemon imports its library"
 python3 "$stage/usr/bin/omamobile-call-audio" --help >/dev/null || fail "the staged call-audio bridge imports its library"
 # Nothing may make the bridge start the modem: no Requires/Wants/BindsTo on

@@ -54,7 +54,8 @@ class CallAudioBridgeTests(unittest.TestCase):
                 self.proc.wait()
         if self.proc.stdout:
             self.proc.stdout.close()
-        self.sitd.stop()
+        if self.sitd:
+            self.sitd.stop()
         self.bus.close()
         env.shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -73,6 +74,14 @@ class CallAudioBridgeTests(unittest.TestCase):
     def test_select_mode_speaker_and_mute_forward_to_sitd(self):
         self.assertTrue(self.call('SelectMode', '(u)', 1))
         self.assertEqual(self.prop('AudioMode'), 1)
+        self.assertTrue(self.call('SelectMode', '(u)', 0))
+        self.assertEqual(self.prop('AudioMode'), 0)
+
+        for bad_mode in (2, 255):
+            with self.assertRaises(GLib.Error) as ctx:
+                self.call('SelectMode', '(u)', bad_mode)
+            self.assertIn('org.freedesktop.DBus.Error.InvalidArgs', str(ctx.exception))
+        self.assertEqual(self.prop('AudioMode'), 0)
 
         self.sitd.handlers['audio'] = lambda req: dict(
             available=True, running=True,
@@ -86,15 +95,26 @@ class CallAudioBridgeTests(unittest.TestCase):
         self.assertEqual(self.prop('SpeakerState'), 0)
 
         self.assertTrue(self.call('MuteMic', '(b)', True))
-        self.assertEqual(self.prop('MicState'), 1)
-        self.assertTrue(self.call('MuteMic', '(b)', False))
         self.assertEqual(self.prop('MicState'), 0)
+        self.assertTrue(self.call('MuteMic', '(b)', False))
+        self.assertEqual(self.prop('MicState'), 1)
 
         audio_reqs = [(r['what'], r['value']) for r in self.sitd.requests if r.get('action') == 'audio']
         self.assertEqual(audio_reqs, [
             ('speaker', 'on'), ('speaker', 'off'),
             ('mute', 'on'), ('mute', 'off'),
         ])
+
+    def test_lost_sitd_reports_unknown_255(self):
+        self.sitd.stop()
+        self.sitd = None
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if self.prop('SpeakerState') == 255 and self.prop('MicState') == 255:
+                break
+            time.sleep(0.02)
+        self.assertEqual(self.prop('SpeakerState'), 255)
+        self.assertEqual(self.prop('MicState'), 255)
 
     def test_sitd_refusal_returns_false(self):
         def refuse(_req):

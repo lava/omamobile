@@ -45,7 +45,7 @@ INTROSPECTION_XML = f'''<node>
   </interface>
 </node>'''
 
-STATE_OFF, STATE_ON, STATE_UNKNOWN = 0, 1, 2
+STATE_OFF, STATE_ON, STATE_UNKNOWN = 0, 1, 255
 
 
 class CallAudioService:
@@ -93,10 +93,10 @@ class CallAudioService:
             self._update_states(
                 mode=1,
                 speaker=STATE_ON if audio.get('speaker') else STATE_OFF,
-                mic=STATE_ON if audio.get('mute') else STATE_OFF,
+                mic=STATE_OFF if audio.get('mute') else STATE_ON,
             )
         else:
-            self._update_states(mode=0, speaker=STATE_OFF, mic=STATE_OFF)
+            self._update_states(mode=0, speaker=STATE_OFF, mic=STATE_ON)
 
     def _on_lost(self):
         self._update_states(mode=0, speaker=STATE_UNKNOWN, mic=STATE_UNKNOWN)
@@ -113,7 +113,12 @@ class CallAudioService:
     def _method_call(self, _conn, _sender, _path, _iface, method, params, invocation):
         args = params.unpack()
         if method == 'SelectMode':
-            mode = 1 if args[0] else 0
+            mode = args[0]
+            if mode not in (0, 1):
+                invocation.return_dbus_error(
+                    'org.freedesktop.DBus.Error.InvalidArgs',
+                    f'Unknown audio mode: {mode}')
+                return
             self._update_states(mode=mode)
             invocation.return_value(GLib.Variant('(b)', (True,)))
             return
@@ -138,7 +143,7 @@ class CallAudioService:
                     invocation.return_value(GLib.Variant('(b)', (False,)))
                     return
                 muted = bool((result or {}).get('mute', mute))
-                self._update_states(mic=STATE_ON if muted else STATE_OFF)
+                self._update_states(mic=STATE_OFF if muted else STATE_ON)
                 invocation.return_value(GLib.Variant('(b)', (True,)))
             self.link.request('audio', done, timeout=25, what='mute',
                               value='on' if mute else 'off')
