@@ -1093,7 +1093,7 @@ function drawerFallbackOpens(travel, speed) {
 // asks how far open the one is and whether the other is), the fingerprint target, the call strip, the voice bar, toasts, the
 // volume display and the on-screen keyboard (Back's own first stop).
 var BACK_FURNITURE = ["omarchy-background", "omarchy-bar", "omarchy-notifications", "omarchy-osd",
-                      "omamobile-home", "omamobile-dock", "omamobile-home-strip", "omamobile-back", "omamobile-launcher", "omamobile-quicksettings",
+                      "omamobile-home", "omamobile-dock", "omamobile-home-strip", "omamobile-page-strip", "omamobile-back", "omamobile-launcher", "omamobile-quicksettings",
                       "omamobile-fingerprint", "omamobile-fingerprint-guard", "omamobile-call-top", "omamobile-voice-bar", "osk"]
 
 // Everything else mapped over the home screen after one Hyprland event
