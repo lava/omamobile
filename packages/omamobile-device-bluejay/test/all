@@ -66,9 +66,9 @@ if [[ -f ../../device/bluejay/device.conf ]]; then
 fi
 grep -q '^PACKAGE=omamobile-device-bluejay$' device.conf || fail "the descriptor names this package"
 grep -q '^COMPATIBLE="google,gs101-bluejay"$' device.conf || fail "the descriptor is bluejay's"
-! grep -q '^SIMPLEFB_TRIG_CON=' device.conf || fail "the descriptor writes a display register before a booted 6a has read it"
+grep -qx 'SIMPLEFB_TRIG_CON="0x1c300030 0x3061"' device.conf || fail "the descriptor's display trigger is not the value booted on a 6a"
 ! grep -q '^BRINGUP_PROBE=' device.conf || fail "the descriptor installs a register probe"
-pass "the descriptor carries no register write and no probe"
+pass "the descriptor carries only the booted display trigger and no probe"
 
 ./build "$tmp/build" || fail "reboot-to compiles"
 [[ -x $tmp/build/reboot-to ]] || fail "reboot-to is not executable"
@@ -119,7 +119,7 @@ done
 pass "install stages the udev rule, the USB link, the sleep and power-key policy and the mirrorlist, and nothing that marks a slot, loads a driver or starts hardware"
 
 net=vendor/systemd/network/20-usb-gadget.network
-! sed -n '/^\[Network\]/,/^\[/p' "$net" | grep -q '^Gateway=' || fail "usb0 sets no default route in [Network] (metric 0)"
+! sed -n '/^\[Network\]/,/^\[/p' "$net" | grep -c '^Gateway=' >/dev/null || fail "usb0 sets no default route in [Network] (metric 0)"
 metric=$(sed -n '/^\[Route\]/,/^\[/{s/^Metric=//p}' "$net")
 [[ ${metric:-0} -gt 700 ]] || fail "usb0's gateway goes after Wi-Fi (600) and mobile data (700)"
 pass "USB is the last gateway"
