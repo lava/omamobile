@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # extract-vendor-firmware: stage device-specific firmware from the owner's
 # own image. Pixel factory images support cheetah, panther, lynx, raven,
-# tegu, komodo, husky, akita and kodiak. Dipper takes vendor, modem and Bluetooth
+# bluejay, tegu, komodo, husky, akita and kodiak. Dipper takes vendor, modem and Bluetooth
 # partition roots, and enchilada images of those partitions (-d).
 #
 # Proprietary firmware is not ours to redistribute, so Omamobile never
@@ -317,7 +317,7 @@ Usage: extract-vendor-firmware [-d DEV] [-o OUTDIR] [-w WORKDIR] [-f] SOURCE
   -o DIR   staging root to write into (default: ./out/vendor-firmware); a
            successful run replaces this script's earlier outputs there
   -w DIR   scratch directory for the ~1 GB vendor.img (default: a temp dir in \$TMPDIR)
-  -d DEV   cheetah (default), panther, lynx, raven, tegu, komodo, husky, akita, kodiak, dipper or enchilada
+  -d DEV   cheetah (default), panther, lynx, raven, bluejay, tegu, komodo, husky, akita, kodiak, dipper or enchilada
   -r RADIO komodo: add Wi-Fi and Bluetooth for G6BB_V27_KM4 (BCM4390 B1)
            only if you have identified this module on your phone. Without -r
            only cs40l26.wmfw is staged, replacing any earlier output
@@ -411,6 +411,20 @@ case $DEVICE_OPT in
       "firmware/cs40l25a_clab.wmfw|cs40l25a_clab.wmfw"
       "firmware/cs40l20.bin|cs40l20.bin"
       "firmware/cs40l25a_clab.bin|cs40l25a_clab.bin"
+    ) ;;
+  bluejay)
+    # Pixel 6a: Wi-Fi, Bluetooth, the AoC and the AoC's sensor registry
+    # (bluejay_evt.reg is the retail revisions'). In CP4A.261205.008.B2 the
+    # _ROW, _EU and unsuffixed NVRAM and CLM are the same bytes. The speaker
+    # amplifiers' files aren't staged yet.
+    BOARD="google,gs101-bluejay"
+    DEVICE="bluejay"
+    MAP=(
+      "firmware/fw_bcmdhd.bin|brcm/$FW_BASE.$BOARD.bin"
+      "firmware/bcmdhd.cal_ROW|brcm/$FW_BASE.$BOARD.txt"
+      "firmware/bcmdhd_clm.blob_ROW|brcm/$FW_BASE.$BOARD.clm_blob"
+      "firmware/brcm/BCM.hcd|brcm/BCM.$BOARD.hcd"
+      "firmware/aoc.bin|aoc.bin"
     ) ;;
   tegu)
     # Pixel 9a: Wi-Fi (BCM4383 A3, with the TX capability blob brcmfmac
