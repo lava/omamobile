@@ -133,6 +133,22 @@ make_vendor() {
     echo "{\"accel\": \"$g\"}" > "$v/etc/sensors/registry/fictional_accel.json"
     return
   fi
+  if [[ $dev == bluejay ]]; then
+    # The ROW NVRAM and CLM beside generic ones and an amplifier file the
+    # tool must not take, and a .reg sensor registry
+    printf 'fictional 4389c1-roml Version=1.0.1 (%s)\n' "$g" > "$v/firmware/fw_bcmdhd.bin"
+    printf 'NVRAMRev=row-%s\n' "$g" > "$v/firmware/bcmdhd.cal_ROW"
+    printf 'NVRAMRev=%s\n' "$g" > "$v/firmware/bcmdhd.cal"
+    echo "clm row-$g" > "$v/firmware/bcmdhd_clm.blob_ROW"
+    echo "clm $g" > "$v/firmware/bcmdhd_clm.blob"
+    echo "BCM4389C1 fictional $g" > "$v/firmware/brcm/BCM.hcd"
+    echo "aoc $g" > "$v/firmware/aoc.bin"
+    halo "FIRMWARE_HALO_CSPL $g" > "$v/firmware/cs35l41-dsp1-spk-prot.wmfw"
+    mkdir -p "$v/etc/sensors/registry/append"
+    echo "evt $g" > "$v/etc/sensors/registry/bluejay_evt.reg"
+    echo "motion $g" > "$v/etc/sensors/registry/append/motion_state.reg"
+    return
+  fi
   if [[ $dev == lynx ]]; then
     # The haptics, Wi-Fi and sensor files, beside the mmWave model's board
     # data and a modem Wi-Fi file the tool must not take
@@ -230,6 +246,7 @@ make_vendor "$t/kodiak" kodiak gen6
 make_vendor "$t/rango" rango gen9
 make_vendor "$t/komodo" komodo gen8
 make_vendor "$t/lynx" lynx gen7
+make_vendor "$t/bluejay" bluejay gen8
 make_vendor "$t/panther" panther gen4
 
 # Dipper reads local backup copies and keeps the split modem firmware beside
@@ -335,6 +352,23 @@ else
   cat "$t/log"; fail "fresh: a first run succeeds"
 fi
 
+o=$t/bluejay-out n=$failed
+if run "$t/bluejay" "$t/ext4.img" -d bluejay -o "$o"; then
+  want=$(printf '%s\n' aoc.bin "brcm/BCM.google,gs101-bluejay.hcd" \
+    "brcm/brcmfmac4389c1-pcie.google,gs101-bluejay."{bin,clm_blob,txt} | LC_ALL=C sort)
+  [[ $(listed "$o") == "$want" ]] ||
+    fail "bluejay: Wi-Fi, Bluetooth and the AoC only, no amplifier files (got: $(listed "$o"))"
+  [[ $(cat "$o/$FW/brcm/brcmfmac4389c1-pcie.google,gs101-bluejay.txt") == NVRAMRev=row-gen8 &&
+     $(cat "$o/$FW/brcm/brcmfmac4389c1-pcie.google,gs101-bluejay.clm_blob") == "clm row-gen8" ]] ||
+    fail "bluejay: the ROW NVRAM and CLM"
+  [[ $(cat "$o/$REG/bluejay_evt.reg") == "evt gen8" &&
+     $(cat "$o/$REG/append/motion_state.reg") == "motion gen8" ]] || fail "bluejay: the sensor registry with append/"
+  pass_since "$n" "bluejay: the ROW Wi-Fi files, Bluetooth, the AoC and its registry, no amplifier files"
+else
+  cat "$t/log"; fail "bluejay: extraction succeeds"
+fi
+
+n=$failed
 o=$t/dipper
 if run "$t/dipper-source" "$t/dipper-source" -d dipper -o "$o"; then
   [[ $(listed "$o") == "$DIPPER_FILES" ]] || fail "dipper: checksum list names DTS firmware and modem segments"
