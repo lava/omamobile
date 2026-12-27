@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * The SoC's temperature sensors, and with them the CPU's and GPU's
+ * throttling from 75 and 80 degrees C. As gs101-raven.dts.
+ */
+/dts-v1/;
+/plugin/;
+
+&acpm_tmu {
+	status = "okay";
+};
+
+/* The sensors show hotspots: short spikes to 110 powered a raven off */
+&big_crit {
+	temperature = <115000>;
+};
+
+&mid_crit {
+	temperature = <115000>;
+};
+
+&little_crit {
+	temperature = <115000>;
+};
+
+&gpu_crit {
+	temperature = <115000>;
+};
