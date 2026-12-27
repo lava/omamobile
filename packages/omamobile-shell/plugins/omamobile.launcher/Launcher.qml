@@ -453,21 +453,29 @@ Item {
         DragHandler {
           target: null
           xAxis.enabled: false
+          id: dockSwipe
           property real swipeY: 0
-          onActiveTranslationChanged: swipeY = activeTranslation.y
-          onActiveChanged: {
-            if (active) swipeY = 0
-            // Through the CLI, like Omarchy's background does: a plugin may
-            // only summon panels it owns, and the switcher is its own plugin.
-            else if (swipeY < -24)
-              Quickshell.execDetached(["omarchy-shell", "shell", "summon", "omamobile.switcher", "{}"])
+          property bool recents: false
+          // Under the finger, not at its release: until then nothing on the
+          // screen answered the swipe.
+          onActiveTranslationChanged: {
+            swipeY = activeTranslation.y
+            if (recents || swipeY >= -24) return
+            recents = true
+            root.showRecents()
           }
+          onActiveChanged: { swipeY = 0; if (active) recents = false }
         }
 
         SearchPill {
           anchors.fill: parent
           anchors.margins: Style.spacing.xxl
           anchors.bottomMargin: root.dockBottomMargin
+          // It gives a little under the finger, as far as the dock has room.
+          transform: Translate {
+            y: Math.max(-Style.spacing.xxl, Math.min(0, dockSwipe.swipeY / 2))
+            Behavior on y { enabled: !dockSwipe.active; NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
+          }
           placeholder: (root.hasAgent ? "Search apps or ask " + root.agentName + "…" : "Search apps…")
           onTapped: root.expand()
           // Hold: the voice bar, as a hold on the pill over an app.

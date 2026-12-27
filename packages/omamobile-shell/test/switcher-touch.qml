@@ -90,6 +90,7 @@ Item {
       sw.open("")
       tryVerify(function() { return overlay.visible })
       waitForRendering(overlay.contentItem)
+      tryCompare(sw, "shown", 1)
     }
 
     function findText(item, text) {
@@ -332,15 +333,17 @@ Item {
       compare(cards.currentIndex, 0, "the newest first")
       tryVerify(function() { return test.offCentre(cards) < 1 }, 2000, "centred when recents open")
 
-      // A short drag, well under half a card: back to the same card.
+      // A short drag that rests before it lifts: back to the same card.
       var y = overlay.height / 2
       var t = touchEvent(overlay.contentItem)
       var x = overlay.width / 2
       t.press(0, overlay.contentItem, x, y).commit()
       for (var i = 1; i <= 6; i++) { wait(16); t.move(0, overlay.contentItem, x - i * 12, y).commit() }
+      wait(150)
       t.release(0, overlay.contentItem, x - 72, y).commit()
       tryVerify(function() { return !cards.moving && !cards.flicking }, 3000)
-      tryVerify(function() { return test.offCentre(cards) < 1 }, 2000, "a short swipe snaps back to a centred card")
+      tryVerify(function() { return test.offCentre(cards) < 1 }, 2000, "a short drag snaps back to a centred card")
+      compare(cards.currentIndex, 0, "the same one")
 
       // A long swipe: the next card, centred.
       t.press(0, overlay.contentItem, x + 120, y).commit()
@@ -442,6 +445,71 @@ Item {
       swipeLeft(45, 8, 200)                   // a longer drag at the same speed, then the finger rests
       compare(cards.currentIndex, 1, "a drag that ends in a rest goes no further than the nearest card")
       tryVerify(function() { return test.offCentre(cards) < 1 }, 2000, "centred")
+    }
+
+    // A flick at an angle: dx, dy px per 16 ms move, lifted at once.
+    function flick(dx, dy, moves) {
+      var y = overlay.height / 2, x = overlay.width / 2 + 60
+      var t = touchEvent(overlay.contentItem)
+      t.press(0, overlay.contentItem, x, y).commit()
+      for (var j = 1; j <= moves; j++) { wait(16); t.move(0, overlay.contentItem, x - j * dx, y - j * dy).commit() }
+      t.release(0, overlay.contentItem, x - moves * dx, y - moves * dy).commit()
+    }
+
+    // Quick flicks are short and seldom level: each goes on to a next card.
+    function test_a_short_or_slanted_flick_moves_on_data() {
+      return [
+        { tag: "short", dx: 10, dy: 0, moves: 4 },
+        { tag: "short, two moves", dx: 24, dy: 0, moves: 2 },
+        { tag: "one move", dx: 40, dy: 0, moves: 1 },
+        { tag: "slow and short", dx: 6, dy: 0, moves: 8 },
+        { tag: "20 degrees", dx: 20, dy: 7, moves: 4 },
+        { tag: "35 degrees", dx: 20, dy: 14, moves: 4 },
+        { tag: "35 degrees, down", dx: 20, dy: -14, moves: 4 },
+        { tag: "40 degrees, fast", dx: 34, dy: 28, moves: 3 }
+      ]
+    }
+    function test_a_short_or_slanted_flick_moves_on(data) {
+      var list = fiveWindows()
+      openWith(list)
+      var cards = cardsList()
+      tryVerify(function() { return cards.count === 5 && cards.currentItem !== null })
+      tryVerify(function() { return test.offCentre(cards) < 1 }, 2000)
+      flick(data.dx, data.dy, data.moves)
+      wait(600)
+      verify(cards.currentIndex >= 1, "moved on: " + cards.currentIndex)
+      verify(test.offCentre(cards) < 1, "centred")
+    }
+
+    // A second flick while the view still glides from the first goes on
+    // from the card the first was heading for.
+    function test_flicks_in_a_row_each_move_on() {
+      openWith(fiveWindows())
+      var cards = cardsList()
+      tryVerify(function() { return cards.count === 5 && cards.currentItem !== null })
+      tryVerify(function() { return test.offCentre(cards) < 1 }, 2000)
+      flick(12, 2, 4); wait(60); flick(12, 3, 4); wait(60); flick(12, 2, 4)
+      wait(600)
+      verify(cards.currentIndex >= 3, "three flicks, three cards: " + cards.currentIndex)
+      verify(test.offCentre(cards) < 1, "centred")
+      flick(-12, 2, 4)
+      wait(600)
+      verify(cards.currentIndex <= 2, "and one back: " + cards.currentIndex)
+    }
+
+    // More up than sideways is still a card being closed.
+    function test_a_slanted_flick_up_still_closes() {
+      var list = fiveWindows()
+      openWith(list)
+      var cards = cardsList()
+      tryVerify(function() { return cards.count === 5 && cards.currentItem !== null })
+      tryVerify(function() { return test.offCentre(cards) < 1 }, 2000)
+      flick(12, 40, 8)
+      wait(600)
+      compare(list.map(function(w) { return w.closes }).reduce(function(a, b) { return a + b }), 1, "one window closed")
+      compare(sw.windows.length, 4)
+      verify(test.offCentre(cards) < 1, "centred")
+      compare(cards.currentIndex, 0, "and the list stayed")
     }
 
     // A finger put down on a gliding list stops it there.
