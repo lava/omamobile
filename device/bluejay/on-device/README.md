@@ -4,7 +4,7 @@
 This branch collects what runs on a single retail Pixel 6a (G1AZG,
 MP1.0). It isn't meant for merging as it is.
 
-- **Kernel:** branch `on-device` of `lava/linux-omamobile`, built with
+- **Kernel:** branch `pixel6a` of `lava/linux-omamobile`, built with
   `device/bluejay/kernel.config`. It has no sound card for the 6a yet.
 - **This folder:** files that no package owns yet, at their paths on the
   phone. `omamobile-aoc-start` and `omamobile-aoc.service` are raven's,
