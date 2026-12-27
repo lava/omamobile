@@ -86,3 +86,25 @@ The variants are X705F (Wi-Fi), X705L (LTE) and X705X. The stock DTBO has board-
 - <https://github.com/msm89x7-mainline/linux>, tag `v7.1.3-r1`
 - <https://github.com/Lenovo-TB-X505X/android_kernel_lenovo_TB-X505X>, board `p407`
 - <https://github.com/burn-sie/twrp_device_lenovo_YTX705> (stock kernel and DTBO)
+
+## First boot on a YT-X705F (2026-12-27)
+
+Unit: YT-X705F (EEA), 4 GB RAM, stock build `YT-X705F_S001137_220721_ROW`.
+
+- Unlock: `fastboot oem unlock-go`; the tablet wipes itself and boots with state `orange`.
+- The stock aboot picks base DTB 5 and DTBO entry 21 (board-id `<8 1>`).
+- lk2nd (8b46487c, msm8952, built with `LK2ND_QCDTBS=` and repacked with the stock
+  base DTB) starts with `fastboot boot`; nothing is flashed. It reports the panel
+  `mdss_dsi_boe_ft8201_1200p_video`.
+- All partitions except userdata were read back with `fastboot fetch` from lk2nd.
+  `boot` needs the `lk2nd` pseudo-partition prepended.
+- Linux 7.1.3 (msm89x7 v7.1.3-r1 plus the 27 s1makof patches) boots from lk2nd with a
+  RAM-only initramfs: 8 CPUs, 3.7 GB RAM, eMMC in HS400, USB gadget serial.
+- Display: the msm driver and the FT8201 panel show a correct test pattern at 1200x1920.
+- Touch: works, loaded after the display driver. Untested in the other order.
+- Orientation: the panel is mounted upside down. The DT says `rotation = <180>` and the
+  touch axes are upright, so touch is 180 degrees from the raw framebuffer. Hyprland
+  needs matching monitor and touch transforms; landscape on the kickstand needs another
+  90 degrees.
+- Not tested yet: GPU (needs a530 and zap firmware), Wi-Fi, Bluetooth, audio, sensors,
+  charging, suspend.
