@@ -29,3 +29,12 @@ fcitx5-chinese-addons
 fcitx5-hangul
 fcitx5-mozc
 fcitx5-table-extra
+# Proprietary, as superwhisper-bin above. An owner who wants it can install it.
+obsidian
+# Desktop applications whose windows don't fit a phone's screen, and what
+# only they need: an office suite (467 MB), a game-streaming client, a paint
+# program and the printer setup window.
+libreoffice-fresh
+moonlight-qt
+pinta
+system-config-printer
