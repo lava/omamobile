@@ -58,11 +58,12 @@ for (const [value, text] of [[S.Unknown, 'Charging status unknown'], [S.PendingC
   assert.strictEqual(got.text, '󰁹 50%')
   assert.strictEqual(got.detail, text)
 }
-assert.strictEqual(state(S.Charging).detail, 'Full in 1 h 0 min')
+// No-break spaces keep each number with its unit when the line wraps.
+assert.strictEqual(state(S.Charging).detail, 'Full in 1\u00a0h 0\u00a0min')
 assert.strictEqual(state(S.Charging).homeCharging, true)
 assert.strictEqual(state(S.Charging).text, '󰂄 50%')
 assert.strictEqual(state(S.Charging).barCharging, true)
-assert.strictEqual(state(S.Discharging).detail, '2 h 0 min left')
+assert.strictEqual(state(S.Discharging).detail, '2\u00a0h 0\u00a0min left')
 assert.strictEqual(state(S.Unknown, false).detail, 'No battery')
 assert.strictEqual(state(S.Unknown, false).text, '')
 console.log('ok - explicit battery states in home, bar and quick settings')
