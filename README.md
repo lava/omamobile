@@ -1,4 +1,35 @@
-# Omamobile
+# Omamobile (Pixel 6a Edition)
+
+[Omamobile](https://github.com/omamobile/omamobile) on a Pixel 6a (bluejay, Tensor G1): native Omarchy, with Arch Linux ARM and Hyprland on a mainline kernel. This is a personal, unofficial fork. This branch, `pixel6a`, is upstream's `main` plus what runs on one retail phone (G1AZG, MP1.0), including pull requests that upstream hasn't merged yet. Expect rough edges, and send general issues and pull requests [upstream](https://github.com/omamobile/omamobile).
+
+| | State on that phone |
+| --- | --- |
+| Desktop, touch, GPU, Wi-Fi | works |
+| Bluetooth | powers on; pairing not tested |
+| Motion, rotation, light and pressure sensors, auto-rotate | works |
+| Speakers and microphones | works, at a cautious volume; needs kernel changes that aren't published yet |
+| Rear flash LED as a torch | works |
+| Battery | drains fast: about 410 mA with the screen off, no sleep yet |
+| Compass | doesn't start ([#348](https://github.com/omamobile/omamobile/issues/348)) |
+| Calls, mobile data, cameras | not tried |
+
+**Added to upstream here:**
+
+- Quick settings that follow the finger ([#1686](https://github.com/omamobile/omamobile/pull/1686)), and home screen swipes that work when slanted or very quick
+- Recent apps in last-used order with a smooth glide, by W4HO ([#1150](https://github.com/omamobile/omamobile/pull/1150), [#1152](https://github.com/omamobile/omamobile/pull/1152)), and short flicks between the cards
+- Icons that stay, and a wallpaper that isn't decoded again, when the phone turns
+- The Pixel 6a's package by PeterXMR ([#346](https://github.com/omamobile/omamobile/pull/346)), with firmware extraction, sound profile, power saving and temperature limits
+
+**Building it:**
+
+- **There is no installer or release for the 6a.** The upstream instructions below are for the Pixel 7 Pro; don't flash its images to a 6a.
+- **Kernel:** branch [`on-device` of lava/linux-omamobile](https://github.com/lava/linux-omamobile/tree/on-device), built with `device/bluejay/kernel.config`.
+- **Google's firmware isn't included.** `tools/extract-vendor-firmware -d bluejay` takes it from your own factory image.
+- **Files that no package owns yet:** [device/bluejay/on-device](device/bluejay/on-device/README.md).
+
+The rest of this page is upstream's README.
+
+## Omamobile
 
 Native Omarchy on mobile devices: Arch Linux ARM, Hyprland and Omarchy's own packages running directly on the device with a mainline kernel, with Android apps in Waydroid as a later goal. The reference device is the Pixel 7 Pro (cheetah, gs201); community ports cover more Pixels, and the first non-Pixel ports are in review ([docs/DEVICES.md](docs/DEVICES.md)).
 
