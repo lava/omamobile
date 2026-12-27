@@ -82,9 +82,19 @@ Item {
 
   // Host lifecycle (`shell summon` / `shell hide`).
   function open(payloadJson) {
+    if (!opened) enter.restart()
     opened = true
     confirmClear = false
   }
+  // The view fades in and the cards rise into place, so a swipe up on the
+  // dock or from the bottom edge carries on into them.
+  property real shown: 1
+  NumberAnimation {
+    id: enter
+    target: root; property: "shown"; from: 0; to: 1
+    duration: Style.duration(220); easing.type: Easing.OutCubic
+  }
+
   function close() {
     opened = false
     confirmClear = false
@@ -284,7 +294,7 @@ Item {
     Rectangle {
       anchors.fill: parent
       color: Commons.Color.menu.background
-      opacity: 0.94
+      opacity: 0.94 * root.shown
     }
 
     // Tapping empty space goes back to whatever was on screen.
@@ -317,6 +327,8 @@ Item {
     ListView {
       id: cards
 
+      opacity: root.shown
+      transform: Translate { y: (1 - root.shown) * Style.space(64) }
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
@@ -351,7 +363,12 @@ Item {
       function glide(velocity) {
         if (count === 0) return
         var here = (contentX - originX + leftMargin) / pitch
-        var i = Math.max(0, Math.min(count - 1, Math.round(here + velocity * carry / pitch)))
+        var i = Math.round(here + velocity * carry / pitch)
+        // A flick always goes on to a next card, however short: by reach
+        // alone, one of 40 px slid back to the card it came from.
+        if (velocity > flickSpeed) i = Math.max(i, fromIndex + 1)
+        else if (velocity < -flickSpeed) i = Math.min(i, fromIndex - 1)
+        i = Math.max(0, Math.min(count - 1, i))
         var to = contentXFor(i)
         var distance = to - contentX
         // An ease-out cubic starts at three times its mean speed: this
@@ -369,38 +386,56 @@ Item {
         property: "contentX"
         easing.type: Easing.OutCubic
       }
-      // The finger's speed as it lets go: over the drag's last moves, at
-      // most 90 ms of them. (The list's own horizontalVelocity read anything
-      // from 1300 to 3600 px/s for the same 1560 px/s drag.) A finger that
-      // rested before lifting threw nothing.
+      // The finger itself, from the moment it touches: the view's own moves
+      // start only past the drag threshold, too late to time a quick flick.
+      // The speed is over its last moves, at most 90 ms of them, and a
+      // finger that rested before lifting threw nothing.
+      readonly property real flickSpeed: 150
       property var trail: []
-      onContentXChanged: {
-        if (!dragging) return
-        var now = Date.now()
-        trail.push([now, contentX])
-        while (trail.length > 2 && now - trail[0][0] > 90) trail.shift()
+      property int fromIndex: 0
+      PointHandler {
+        id: finger
+        property bool taken: false // the list or a card's handler has this touch
+        onActiveChanged: {
+          if (active) {
+            settle.stop()
+            taken = false
+            cards.interactive = true
+            cards.fromIndex = cards.currentIndex
+            cards.trail = [[Date.now(), point.scenePosition.x]]
+            return
+          }
+          // A flick so quick that it was over in one move: nothing took it.
+          var dx = point.scenePosition.x - point.scenePressPosition.x
+          var dy = point.scenePosition.y - point.scenePressPosition.y
+          if (!taken && Math.abs(dx) > dragThreshold && Math.abs(dx) > Math.abs(dy)) cards.glide(cards.throwSpeed())
+          else if (!taken && !settle.running) cards.glide(0)
+        }
+        onPointChanged: {
+          if (!active) return
+          var trail = cards.trail, now = Date.now(), x = point.scenePosition.x
+          if (trail.length > 0 && trail[trail.length - 1][1] === x) return
+          trail.push([now, x])
+          while (trail.length > 2 && now - trail[0][0] > 90) trail.shift()
+        }
       }
       function throwSpeed() {
         if (trail.length < 2) return 0
         var first = trail[0], last = trail[trail.length - 1]
         var seconds = (last[0] - first[0]) / 1000
-        if (seconds < 0.012 || Date.now() - last[0] > 80) return 0
-        return (last[1] - first[1]) / seconds
+        if (seconds < 0.004 || Date.now() - last[0] > 80) return 0
+        return (first[1] - last[1]) / seconds
       }
+      // A sideways drag that a card's own handler got first (see there).
+      function dragTo(x) { contentX = Math.max(contentXFor(0), Math.min(contentXFor(count - 1), x)) }
       // The list's own flick is off: it starts after dragging ends, and
       // would move the view against the glide.
       maximumFlickVelocity: 0
       onFlickStarted: cancelFlick()
       onDraggingChanged: {
-        if (dragging) { settle.stop(); trail = []; return }
+        if (dragging) { finger.taken = true; settle.stop(); return }
         glide(throwSpeed())
       }
-      // A finger put down on a moving list stops it there.
-      TapHandler {
-        gesturePolicy: TapHandler.DragThreshold
-        onPressedChanged: if (pressed) settle.stop()
-      }
-
       // A card is always centred, its neighbours peeking in at the sides: a
       // swipe ends on the nearest card (SnapToItem in the strictly enforced
       // centre range), and the newest card is centred when recent apps open.
@@ -505,16 +540,32 @@ Item {
             onLongPressed: root.openActions(slot.modelData)
           }
 
-          // Flick up to close; anything shorter springs back.
+          // Flick up to close; anything shorter springs back. A slanted
+          // flick can pass this handler's threshold before the list's: one
+          // that goes more sideways than up moves the list instead.
           DragHandler {
             id: drag
             target: null
             xAxis.enabled: false
             property real lift: 0
-            onActiveTranslationChanged: lift = Math.min(0, activeTranslation.y)
+            property bool sideways: false
+            property real fromX: 0
+            readonly property real dx: centroid.scenePosition.x - centroid.scenePressPosition.x
+            onDxChanged: if (active && sideways) cards.dragTo(fromX - dx)
+            onActiveTranslationChanged: if (!sideways) lift = Math.min(0, activeTranslation.y)
             onActiveChanged: {
-              if (active) return
-              if (lift < -card.height * 0.25) {
+              // The list may not take the touch back halfway.
+              cards.interactive = !active
+              if (active) {
+                finger.taken = true
+                sideways = Math.abs(dx) > Math.abs(centroid.scenePosition.y - centroid.scenePressPosition.y)
+                if (sideways) { lift = 0; fromX = cards.contentX; cards.dragTo(fromX - dx) }
+                return
+              }
+              if (sideways) {
+                sideways = false
+                cards.glide(cards.throwSpeed())
+              } else if (lift < -card.height * 0.25) {
                 closeOut.start()
               } else {
                 springBack.start()
