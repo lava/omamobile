@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * The 6a's board DT caps the Mali-G78 at 151 MHz. Use gs101's full table,
+ * 151 to 762 MHz, as raven does: the ACPM firmware sets the voltages.
+ */
+/dts-v1/;
+/plugin/;
+
+&gpu {
+	operating-points-v2 = <&gpu_opp_table>;
+};
