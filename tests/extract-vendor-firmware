@@ -134,8 +134,8 @@ make_vendor() {
     return
   fi
   if [[ $dev == bluejay ]]; then
-    # The ROW NVRAM and CLM beside generic ones and an amplifier file the
-    # tool must not take, and a .reg sensor registry
+    # The ROW NVRAM and CLM beside generic ones the tool must not take,
+    # the amplifiers' protection firmware, and a .reg sensor registry
     printf 'fictional 4389c1-roml Version=1.0.1 (%s)\n' "$g" > "$v/firmware/fw_bcmdhd.bin"
     printf 'NVRAMRev=row-%s\n' "$g" > "$v/firmware/bcmdhd.cal_ROW"
     printf 'NVRAMRev=%s\n' "$g" > "$v/firmware/bcmdhd.cal"
@@ -143,7 +143,9 @@ make_vendor() {
     echo "clm $g" > "$v/firmware/bcmdhd_clm.blob"
     echo "BCM4389C1 fictional $g" > "$v/firmware/brcm/BCM.hcd"
     echo "aoc $g" > "$v/firmware/aoc.bin"
-    halo "FIRMWARE_HALO_CSPL $g" > "$v/firmware/cs35l41-dsp1-spk-prot.wmfw"
+    halo "FIRMWARE_HALO_CSPL CAL_CHECKSUM $g" > "$v/firmware/cs35l41-dsp1-spk-prot.wmfw"
+    printf 'WMDR top %s' "$g" > "$v/firmware/cs35l41-dsp1-spk-prot.bin"
+    printf 'WMDR bottom %s' "$g" > "$v/firmware/R-cs35l41-dsp1-spk-prot.bin"
     mkdir -p "$v/etc/sensors/registry/append"
     echo "evt $g" > "$v/etc/sensors/registry/bluejay_evt.reg"
     echo "motion $g" > "$v/etc/sensors/registry/append/motion_state.reg"
@@ -355,15 +357,19 @@ fi
 o=$t/bluejay-out n=$failed
 if run "$t/bluejay" "$t/ext4.img" -d bluejay -o "$o"; then
   want=$(printf '%s\n' aoc.bin "brcm/BCM.google,gs101-bluejay.hcd" \
-    "brcm/brcmfmac4389c1-pcie.google,gs101-bluejay."{bin,clm_blob,txt} | LC_ALL=C sort)
+    "brcm/brcmfmac4389c1-pcie.google,gs101-bluejay."{bin,clm_blob,txt} \
+    cirrus/cs35l41-dsp1-spk-prot-bluejay{.wmfw,-top.bin,-bottom.bin} | LC_ALL=C sort)
   [[ $(listed "$o") == "$want" ]] ||
-    fail "bluejay: Wi-Fi, Bluetooth and the AoC only, no amplifier files (got: $(listed "$o"))"
+    fail "bluejay: Wi-Fi, Bluetooth, the AoC and the amplifiers only (got: $(listed "$o"))"
   [[ $(cat "$o/$FW/brcm/brcmfmac4389c1-pcie.google,gs101-bluejay.txt") == NVRAMRev=row-gen8 &&
      $(cat "$o/$FW/brcm/brcmfmac4389c1-pcie.google,gs101-bluejay.clm_blob") == "clm row-gen8" ]] ||
     fail "bluejay: the ROW NVRAM and CLM"
+  [[ $(cat "$o/$FW/cirrus/cs35l41-dsp1-spk-prot-bluejay-top.bin") == "WMDR top gen8" &&
+     $(cat "$o/$FW/cirrus/cs35l41-dsp1-spk-prot-bluejay-bottom.bin") == "WMDR bottom gen8" ]] ||
+    fail "bluejay: the plain tuning is the top speaker's, R- the bottom's"
   [[ $(cat "$o/$REG/bluejay_evt.reg") == "evt gen8" &&
      $(cat "$o/$REG/append/motion_state.reg") == "motion gen8" ]] || fail "bluejay: the sensor registry with append/"
-  pass_since "$n" "bluejay: the ROW Wi-Fi files, Bluetooth, the AoC and its registry, no amplifier files"
+  pass_since "$n" "bluejay: the ROW Wi-Fi files, Bluetooth, the AoC and its registry, the amplifiers"
 else
   cat "$t/log"; fail "bluejay: extraction succeeds"
 fi

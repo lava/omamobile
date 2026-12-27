@@ -444,8 +444,9 @@ case $DEVICE_OPT in
   bluejay)
     # Pixel 6a: Wi-Fi, Bluetooth, the AoC and the AoC's sensor registry
     # (bluejay_evt.reg is the retail revisions'). In CP4A.261205.008.B2 the
-    # _ROW, _EU and unsuffixed NVRAM and CLM are the same bytes. The speaker
-    # amplifiers' files aren't staged yet.
+    # _ROW, _EU and unsuffixed NVRAM and CLM are the same bytes.
+    # The speaker amplifiers' protection firmware is as on raven; the haptics
+    # files (CS40L26, unlike raven's) aren't staged yet.
     BOARD="google,gs101-bluejay"
     DEVICE="bluejay"
     MAP=(
@@ -454,6 +455,9 @@ case $DEVICE_OPT in
       "firmware/bcmdhd_clm.blob_ROW|brcm/$FW_BASE.$BOARD.clm_blob"
       "firmware/brcm/BCM.hcd|brcm/BCM.$BOARD.hcd"
       "firmware/aoc.bin|aoc.bin"
+      "firmware/cs35l41-dsp1-spk-prot.wmfw|cirrus/cs35l41-dsp1-spk-prot-$DEVICE.wmfw"
+      "firmware/cs35l41-dsp1-spk-prot.bin|cirrus/cs35l41-dsp1-spk-prot-$DEVICE-top.bin"
+      "firmware/R-cs35l41-dsp1-spk-prot.bin|cirrus/cs35l41-dsp1-spk-prot-$DEVICE-bottom.bin"
     ) ;;
   tegu)
     # Pixel 9a: Wi-Fi (BCM4383 A3, with the TX capability blob brcmfmac
@@ -622,7 +626,7 @@ case $DEVICE_OPT in
       "bluetooth/image/crnv21.bin|qca/OnePlus/enchilada/crnv21.bin"
       "bluetooth/image/crbtfw21.tlv|qca/crbtfw21.tlv"
     ) ;;
-  *) die "unknown device $DEVICE_OPT (cheetah, panther, lynx, raven, tegu, komodo, husky, akita, rango, kodiak, dipper or enchilada)" ;;
+  *) die "unknown device $DEVICE_OPT (cheetah, panther, lynx, raven, bluejay, tegu, komodo, husky, akita, rango, kodiak, dipper or enchilada)" ;;
 esac
 [[ $DEVICE == komodo || $DEVICE == rango || -z $RADIO ]] || die "-r is for komodo and rango only"
 [[ $DEVICE == husky || -z $SKU ]] || die "-s is for husky only"
@@ -962,7 +966,7 @@ wmfw_halo() { # WMFW, Halo core (4): what cs_dsp accepts for this part
     die "$1 is not a Halo Core WMFW firmware"
 }
 # The speaker amplifiers' protection firmware, on the CS35L41 phones
-if [[ $DEVICE == cheetah || $DEVICE == panther || $DEVICE == raven ]]; then
+if [[ $DEVICE == cheetah || $DEVICE == panther || $DEVICE == raven || $DEVICE == bluejay ]]; then
   wmfw_halo "cirrus/cs35l41-dsp1-spk-prot-$DEVICE.wmfw"
   grep -aq 'FIRMWARE_HALO_CSPL' "$dest/cirrus/cs35l41-dsp1-spk-prot-$DEVICE.wmfw" ||
     die "cs35l41-dsp1-spk-prot.wmfw is not the CS35L41 speaker protection firmware"
@@ -1148,7 +1152,7 @@ fi
   say "AoC firmware: aoc-$DEVICE.bin ($(stat -c %s "$dest/aoc-$DEVICE.bin") bytes)"
 [[ $DEVICE == rango ]] &&
   say "AoC firmware: google/aoc-rango.bin ($(stat -c %s "$dest/google/aoc-rango.bin") bytes)"
-[[ $DEVICE == cheetah || $DEVICE == panther || $DEVICE == raven ]] &&
+[[ $DEVICE == cheetah || $DEVICE == panther || $DEVICE == raven || $DEVICE == bluejay ]] &&
   say "Speaker protection: cs35l41-dsp1-spk-prot-$DEVICE.wmfw and the top and bottom tunings"
 # Publish: move the previous outputs aside, then the new ones into place, all
 # renames within OUTDIR, then the -c file. A failed move puts it all back.
