@@ -233,6 +233,21 @@ Item {
       tryCompare(pager, "contentX", pager.width, 3000)
     }
 
+    function test_the_quickest_flicks_turn_the_page_data() {
+      return [{ tag: "one move", px: 40, moves: 1 }, { tag: "two moves", px: 30, moves: 2 }, { tag: "two, longer", px: 60, moves: 2 }]
+    }
+    function test_the_quickest_flicks_turn_the_page(data) {
+      swipeFinger(empty, -data.px, 6, data.moves, 16, 0)
+      compare(pager.page, 1, "on")
+      wait(300)
+      swipeFinger(empty, data.px, 6, data.moves, 16, 0)
+      compare(pager.page, 0, "and back")
+      wait(300)
+      swipeFinger(empty, -data.px, 6, data.moves, 16, 250)
+      compare(pager.page, 0, "a finger that rests before it lifts turns nothing")
+      compare(fakeDrawer.begins, 0)
+    }
+
     function test_short_slow_drag_springs_back() {
       swipeFinger(Qt.point(300, 300), -90, 0, 6, 25, 200)
       compare(pager.page, 0, "a short slow drag lets go back on its page")
