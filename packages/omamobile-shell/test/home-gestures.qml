@@ -59,7 +59,7 @@ Item {
     anchors.fill: parent
     anchors.topMargin: 12
     anchors.bottomMargin: 28
-    interactive: !homeStub.editing && homeStub.sheet === ""
+    interactive: !homeStub.editing && homeStub.sheet === "" && !swipe.vertical
     clock: function() { return view.now }
     model: 3
 
@@ -340,6 +340,30 @@ Item {
       compare(view.pulls, 0, "a widget that scrolls keeps its swipe")
       verify(flick.contentY < 300, "and scrolls: " + flick.contentY)
       flick.contentY = 0
+    }
+
+    // A quick stroke that leans is still up or down: the pager needs only
+    // 10 px sideways and used to take it, to the left on the first page.
+    function test_leaning_strokes_data() {
+      var rows = []
+      for (var page of [0, 1]) for (var up of [true, false]) for (var lean of [-0.75, -0.36, 0.36, 0.75])
+        rows.push({ tag: "page " + page + (up ? " up " : " down ") + lean, page: page, up: up, lean: lean })
+      return rows
+    }
+    function test_leaning_strokes(data) {
+      view.shadeOn = true
+      pager.goTo(data.page, false)
+      wait(20)
+      swipeFinger(Qt.point(206, data.up ? 360 : 200), 120 * data.lean, data.up ? -120 : 120, 3, 16, 0)
+      compare(fakeDrawer.begins, data.up ? 1 : 0, "the drawer")
+      compare(fakeShade.begins, data.up ? 0 : 1, "quick settings")
+      wait(300)
+      compare(pager.page, data.page, "the page stays")
+      verify(Math.abs(pager.contentX - pager.pageX(data.page)) < 1, "and is in its place")
+      // The other way about, it turns the page.
+      swipeFinger(Qt.point(300, 300), -120, 120 * data.lean, 3, 16, 0)
+      compare(pager.page, data.page + 1, "more sideways than up or down turns the page")
+      compare(fakeDrawer.begins + fakeShade.begins, 1, "and nothing else")
     }
 
     function test_sideways_swipe_is_not_a_pull_down() {

@@ -100,5 +100,7 @@ ListView {
     currentIndex = page
   }
   onWidthChanged: Qt.callLater(realign)
+  // Held off a touch it had begun to follow: back onto the page.
+  onInteractiveChanged: if (!interactive) Qt.callLater(realign)
   onCountChanged: Qt.callLater(realign)
 }
