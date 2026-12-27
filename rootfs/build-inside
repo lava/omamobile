@@ -120,6 +120,17 @@ want=("${ok_pkgs[@]}") unavailable=("${absent_pkgs[@]}")
 say "Omarchy's package list: ${#want[@]} packages (${#unavailable[@]} not built for aarch64, ${#skip[@]} skipped)"
 pacstrap -C /etc/pacman.conf -c -M "$T" --needed "${want[@]}" >/var/log/pacstrap-omarchy.log 2>&1 || { tail -40 /var/log/pacstrap-omarchy.log; die "pacstrap (Omarchy's list) failed"; }
 
+say "Omarchy's website shortcuts"
+# Launchers that only open a website, most of them a proprietary service's:
+# out of the skeleton a new user's home is copied from, and out of the set
+# omarchy-refresh-applications copies there at the user's setup.
+# rootfs/pacman.conf's NoExtract keeps updates from bringing them back.
+while IFS= read -r -d '' f; do
+  grep -qE '^Exec=(omarchy-launch-webapp|omarchy-webapp-handler)' "$f" || continue
+  rm -f -- "$f"
+  echo "    ${f#"$T"}"
+done < <(find "$T/etc/skel/.local/share/applications" "$T/usr/share/omarchy/applications" -name '*.desktop' -print0 2>/dev/null)
+
 say "Omamobile packages: ${ours_present[*]}"
 pacstrap -C /etc/pacman.conf -c -M "$T" --needed "${ours_present[@]}" >/var/log/pacstrap-omamobile.log 2>&1 || { tail -40 /var/log/pacstrap-omamobile.log; die "pacstrap (Omamobile) failed"; }
 
