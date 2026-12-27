@@ -106,5 +106,20 @@ Unit: YT-X705F (EEA), 4 GB RAM, stock build `YT-X705F_S001137_220721_ROW`.
   touch axes are upright, so touch is 180 degrees from the raw framebuffer. Hyprland
   needs matching monitor and touch transforms; landscape on the kickstand needs another
   90 degrees.
-- Not tested yet: GPU (needs a530 and zap firmware), Wi-Fi, Bluetooth, audio, sensors,
-  charging, suspend.
+- GPU (Adreno 505): the tablet reset when the GPU was used again after its first
+  runtime suspend. Mainline a5xx skips the zap shader resume call only for the Adreno
+  506; the downstream driver sets `ADRENO_CPZ_RETENTION` for the 505 too. With the 505
+  added to that check, kmscube runs through repeated suspends and pinned at 300 and
+  450 MHz (Mesa 25.1.9, freedreno FD505).
+- GPU firmware comes from the tablet's own vendor partition: `a530_pm4.fw`,
+  `a530_pfp.fw` and `a506_zap.*`.
+- Wi-Fi: wcn36xx starts with `wcnss.*` from the modem partition and the NV file from
+  persist (the copy in vendor is only a link). A scan sees 2.4 and 5 GHz networks.
+  Connecting is untested.
+- Battery: the port's `adc-battery` node binds to `generic-adc-battery`. The voltage is
+  plausible, the percentage is not (11-14 % where Android said 58 %).
+- Charging does not work: with 5 V on USB the battery voltage falls slowly. The status
+  says "Charging" anyway, so do not trust it. The device tree has no PMI632 charger node.
+- lk2nd's default ramdisk address (0x83600000) leaves about 36 MB before protected
+  memory. Larger RAM-only images need another address; 0xb4000000 works.
+- Not tested yet: Bluetooth, audio, sensors, system suspend, Hyprland.
