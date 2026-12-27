@@ -108,7 +108,10 @@ grep -q '^AllowHibernation=no$' "$sleep" || fail "there is no swap to hibernate 
 grep -q '^PACKAGE=omamobile-device-bluejay$' "$tmp/root/usr/share/omamobile/device.conf" \
   || fail "the installed descriptor is bluejay"
 [[ ! -d $tmp/root/usr/lib/systemd/system ]] || fail "install ships a system unit"
-[[ ! -d $tmp/root/usr/lib/modprobe.d ]] || fail "install ships a modprobe policy"
+policy="$tmp/root/usr/lib/modprobe.d/omamobile-bluejay.conf"
+[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f) == "$policy" ]] || fail "one modprobe policy"
+[[ $(grep -v '^#' "$policy") == "blacklist snd_soc_cs35l41_spi" ]] \
+  || fail "the modprobe policy only keeps the speaker amplifiers' driver from autoloading"
 for absent in usr/bin/omamobile-boot-success usr/bin/omamobile-bootctl \
               usr/bin/omamobile-usb-rescue usr/bin/omamobile-wifi-start \
               usr/bin/omamobile-charge-guard usr/bin/omamobile-aoc-start \
@@ -116,7 +119,7 @@ for absent in usr/bin/omamobile-boot-success usr/bin/omamobile-bootctl \
               usr/lib/systemd/logind.conf.d/10-omamobile-lid.conf; do
   [[ ! -e $tmp/root/$absent ]] || fail "install includes $absent"
 done
-pass "install stages the udev rule, the USB link, the sleep and power-key policy and the mirrorlist, and nothing that marks a slot, loads a driver or starts hardware"
+pass "install stages the udev rule, the amplifier blacklist, the USB link, the sleep and power-key policy and the mirrorlist, and nothing that marks a slot, loads a driver or starts hardware"
 
 net=vendor/systemd/network/20-usb-gadget.network
 ! sed -n '/^\[Network\]/,/^\[/p' "$net" | grep -c '^Gateway=' >/dev/null || fail "usb0 sets no default route in [Network] (metric 0)"
