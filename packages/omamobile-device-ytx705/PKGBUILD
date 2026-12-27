@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+pkgname=omamobile-device-ytx705
+pkgver=$(cat "${startdir:-.}/version")
+pkgrel=1
+pkgdesc="Omamobile support for the Lenovo Yoga Smart Tab (ytx705): storage guard, USB networking and screen setup"
+arch=(aarch64)
+url="https://github.com/omamobile/omamobile"
+license=(MIT)
+depends=(bash systemd omamobile-keyring)
+provides=(omamobile-device)
+conflicts=(omamobile-device)
+backup=(etc/pacman.d/omamobile-mirrorlist)
+install=omamobile-device-ytx705.install
+makedepends=(gcc)
+
+build() {
+  "$startdir/build" "$srcdir/build"
+}
+
+check() {
+  "$startdir/test/all"
+}
+
+package() {
+  "$startdir/install" "$pkgdir" "$srcdir/build"
+}

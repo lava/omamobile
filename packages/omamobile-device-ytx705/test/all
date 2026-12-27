@@ -1,0 +1,22 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+./build "$tmp/build"
+./install "$tmp/root" "$tmp/build"
+[[ -x $tmp/root/usr/bin/reboot-to && -x $tmp/root/usr/bin/omamobile-setup-system ]]
+[[ -f $tmp/root/usr/lib/systemd/network/20-usb-gadget.network ]]
+[[ -L $tmp/root/etc/systemd/system/systemd-firstboot.service ]]
+grep -q '^AllowSuspend=no$' "$tmp/root/usr/lib/systemd/sleep.conf.d/10-omamobile.conf"
+if [[ -f ../../device/ytx705/device.conf ]]; then
+  cmp -s device.conf ../../device/ytx705/device.conf || { echo "not ok - device.conf drifted from descriptor" >&2; exit 1; }
+fi
+srule=$tmp/root/usr/lib/udev/rules.d/10-omamobile-storage.rules
+grep -q 'KERNEL=="mmcblk\[0-9\]".*MODE="0000"' "$srule"
+grep -q 'ENV{ID_PART_ENTRY_NAME}!="userdata".*ENV{UDISKS_IGNORE}="1"' "$srule"
+# Screen and touch must share one transform (the kernel aligns their axes)
+lua=$tmp/root/usr/share/omamobile/hypr/device.lua
+[[ $(grep -o 'transform = [0-9]' "$lua" | sort -u | wc -l) == 1 && $(grep -c 'transform = [0-9]' "$lua") == 2 ]]
+echo "ok - omamobile-device-ytx705 package staging"
