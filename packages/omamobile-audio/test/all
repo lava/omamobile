@@ -448,6 +448,30 @@ rc=0; sp mics --retry > "$r/out" 2>&1 || rc=$?
 ((rc == 0)) && muted || fail "mics --retry clears the marker and comes up muted"
 pass "mics: fails cleanly without a card, honours the hang marker, --retry clears it"
 
+# --- mute without a usable card: an attached amplifier keeps its level, so it is detached (its remove holds it in reset)
+attach() { : > "$r/spidrv/spi6.0"; : > "$r/spidrv/spi6.1"; }
+# a stand-in for the kernel's unbind file: takes the device out of the driver
+unbinder() {
+  mkfifo "$r/spidrv/unbind"
+  (while read -r n; do rm -f "$r/spidrv/$n"; done <> "$r/spidrv/unbind") & unbinder=$!
+}
+mktree mute-nothing; rc=0; prep=(OMAMOBILE_ASOUND=$r/none); sp mute > "$r/out" 2>&1 || rc=$?; prep=()
+((rc == 0)) && [[ $(cat "$r/run/speaker-protection") == "muted: by request" ]] || { cat "$r/out" >&2; fail "mute: no card and no amplifier attached is silent"; }
+mktree mute-nocard; attach; unbinder; rc=0; prep=(OMAMOBILE_ASOUND=$r/none); sp mute > "$r/out" 2>&1 || rc=$?; prep=(); kill $unbinder
+((rc == 0)) && ! compgen -G "$r/spidrv/spi*" >/dev/null && [[ $(cat "$r/run/speaker-protection") == muted:* ]] || { cat "$r/out" >&2; fail "mute: no card, the attached amplifiers are detached"; }
+mktree mute-stuck; attach; rc=0; prep=(OMAMOBILE_ASOUND=$r/none); sp mute > "$r/out" 2>&1 || rc=$?; prep=()
+((rc == 1)) && [[ $(cat "$r/run/speaker-protection") == "MUTE FAILED:"* ]] || { cat "$r/out" >&2; fail "mute: no card and an amplifier that stays attached is a failure, never silent success"; }
+# the card is listed, its controls don't answer
+mkdir -p "$tmp/deadctl"; printf '#!/bin/bash\nexit 1\n' > "$tmp/deadctl/amixer"; chmod +x "$tmp/deadctl/amixer"
+mktree mute-deadctl; attach; unbinder; rc=0; prep=(PATH="$tmp/deadctl:$fake:$PATH"); sp mute > "$r/out" 2>&1 || rc=$?; prep=(); kill $unbinder
+((rc == 0)) && ! compgen -G "$r/spidrv/spi*" >/dev/null || { cat "$r/out" >&2; fail "mute: controls that don't answer, the amplifiers are detached"; }
+mktree mute-deadctl-stuck; attach; rc=0; prep=(PATH="$tmp/deadctl:$fake:$PATH"); sp mute > "$r/out" 2>&1 || rc=$?; prep=()
+((rc == 1)) && [[ $(cat "$r/run/speaker-protection") == "MUTE FAILED:"* ]] || { cat "$r/out" >&2; fail "mute: neither the controls nor the detach worked is a failure"; }
+# loaded but detached by an earlier mute: attached again
+mktree reattach; : > "$r/spidrv/bind"; rc=0; sp mics > "$r/out" 2>&1 || rc=$?
+((rc == 0)) && grep -qx 'spi6.[01]' "$r/spidrv/bind" || { cat "$r/out" >&2; fail "mics: attaches amplifiers that an earlier mute detached"; }
+pass "mute: detaches the amplifiers when the card or its controls are gone, and fails if it can't"
+
 u=systemd/omamobile-audio-mics.service
 # With both enabled, systemd starts the unit that has the Conflicts= and drops
 # the other before any condition is checked, so protection must be the one
@@ -534,6 +558,12 @@ startok w-kmsg
 at 8 "kmsg 1.0 'cs35l41 spi6.1: Wake failed, re-enter hibernate: -42'"
 WATCH_N=40 watchrun
 ((rc == 1)) && muted && grep -c "Wake failed" "$r/run/speaker-protection" >/dev/null || { cat "$r/watch.out" >&2; fail "watchdog: a failed wake in the kernel log mutes"; }
+for line in '<3>aoc 175d0000.aoc: aoc watchdog triggered, generating coredump' 'aoc: taking aoc offline'; do
+  startok w-kmsg-aoc
+  at 8 "kmsg 1.0 '$line'"
+  WATCH_N=40 watchrun
+  ((rc == 1)) && muted && grep -c "aoc" "$r/run/speaker-protection" >/dev/null || { cat "$r/watch.out" >&2; fail "watchdog: the AoC going offline mutes, even idle ($line)"; }
+done
 startok w-kmsg-warn
 at 8 "kmsg 1.0 'cs35l41 spi6.0: Failed to set mailbox cmd 1 (status 0)'"
 WATCH_N=20 watchrun

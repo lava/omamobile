@@ -431,11 +431,15 @@ def pm_problems(devs):
 
 # Kernel log lines that mean an amplifier's DSP is broken until it is reset
 # (C8e: a failed hibernate wake, then CSPL errors and a PCM that cannot open).
+# The last two are the AoC going away (its own watchdog, or a restart): the
+# amplifiers lose their audio source while the card can stay registered, so
+# they are muted, and stay so until the service is started again.
 KMSG_FATAL = re.compile(
     r'cs35l41 \S+: (CSPL Error Detected|Wake failed|Timed out waking device|Firmware status is invalid|'
     r'Failed to restore register cache|Failed to set mailbox cmd [02-9])'
     r'|(PRE_PMU|POST_PMU): (Top|Bottom) DSP1 event failed'
-    r'|snd_soc_pcm_component_pm_runtime_get')
+    r'|snd_soc_pcm_component_pm_runtime_get'
+    r'|aoc watchdog triggered|taking aoc offline')
 # Seen at every stream stop with this firmware (the pause is not acknowledged);
 # logged, not fatal: the stream checks catch a DSP that does not come back.
 KMSG_WARN = re.compile(r'cs35l41 \S+: Failed to set mailbox cmd 1|PRE_PMD: (Top|Bottom) DSP1 event failed')

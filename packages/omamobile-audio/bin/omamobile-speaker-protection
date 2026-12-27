@@ -287,11 +287,48 @@ set_status() {
   mkdir -p "$RUN" && echo "$*" > "$status_file" 2>/dev/null
 }
 
+# Detach the driver from every amplifier it holds: its remove puts the chip in
+# reset, so this silences one that no mixer control reaches. Returns non-zero
+# if one stays attached. (A real unbind is done when the write returns; the
+# wait is for the tests' stand-in.)
+amps_off() {
+  local d n ok=0
+  for d in "$SPIDRV"/spi*; do
+    [[ -e $d ]] || continue
+    n=${d##*/}
+    { echo "$n" > "$SPIDRV/unbind"; } 2>/dev/null
+    for _ in 1 2 3 4 5; do [[ -e $d ]] || break; sleep 0.1; done
+    if [[ -e $d ]]; then
+      log "could not detach the amplifier $n: it may still be on"
+      ok=1
+    else
+      log "amplifier $n detached and in reset"
+    fi
+  done
+  return $ok
+}
+# Attach the amplifiers amps_off detached: with the driver still loaded, a
+# modprobe does nothing.
+amps_attach() {
+  local i d
+  [[ -w $SPIDRV/bind ]] || return 0
+  for i in "${!AMPS[@]}"; do
+    d=$(amp_dev "$i") || continue
+    [[ -e $SPIDRV/$d ]] || { echo "$d" > "$SPIDRV/bind"; } 2>/dev/null || true
+  done
+}
+
 # Digital PCM Volume 0 is mute (cs35l41's TLV). Returns non-zero unless both
-# amplifiers read back 0.
+# amplifiers read back 0 or are in reset. No card doesn't mean no sound: an
+# amplifier keeps its level when the card goes away.
 mute() {
   local p ok=0
-  [[ -n $card ]] || find_card || { log "no AoC sound card: nothing to mute (no card, no sound)"; return 0; }
+  if [[ -z $card ]] && ! find_card; then
+    compgen -G "$SPIDRV/spi*" >/dev/null || { log "no AoC sound card and no amplifier attached: nothing to mute"; return 0; }
+    log "no AoC sound card, but the amplifiers are attached: detaching them"
+    amps_off
+    return
+  fi
   for p in "${AMPS[@]}"; do
     ctl_set "$p Digital PCM Volume" 0
     if [[ $(ctl_values "$p Digital PCM Volume") != 0 ]]; then
@@ -299,7 +336,10 @@ mute() {
       ok=1
     fi
   done
-  return $ok
+  ((ok == 0)) && return 0
+  compgen -G "$SPIDRV/spi*" >/dev/null || return 1
+  log "muting failed: detaching the amplifiers"
+  amps_off
 }
 
 finish() { rm -f "$marker"; sync -f "$STATE" 2>/dev/null || sync; }
@@ -560,6 +600,7 @@ start() {
     rebind || fail "rebinding the amplifiers failed"
   else
     modprobe snd_soc_cs35l41_spi || fail "snd_soc_cs35l41_spi failed to load"
+    amps_attach
   fi
   for ((i = 0; i < CARD_WAIT * 5; i++)); do find_card && break; sleep 0.2; done
   find_card || fail "no AoC sound card after ${CARD_WAIT} s (both amplifiers probed? the AoC up?)"
@@ -715,6 +756,7 @@ mics() {
     find_card && mute
   else
     modprobe snd_soc_cs35l41_spi || fail "snd_soc_cs35l41_spi failed to load"
+    amps_attach
   fi
   for ((i = 0; i < CARD_WAIT * 5; i++)); do find_card && break; sleep 0.2; done
   find_card || fail "no AoC sound card after ${CARD_WAIT} s (both amplifiers probed? the AoC up?)"
