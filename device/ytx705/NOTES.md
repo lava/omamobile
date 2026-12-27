@@ -122,4 +122,8 @@ Unit: YT-X705F (EEA), 4 GB RAM, stock build `YT-X705F_S001137_220721_ROW`.
   says "Charging" anyway, so do not trust it. The device tree has no PMI632 charger node.
 - lk2nd's default ramdisk address (0x83600000) leaves about 36 MB before protected
   memory. Larger RAM-only images need another address; 0xb4000000 works.
-- Not tested yet: Bluetooth, audio, sensors, system suspend, Hyprland.
+- Hyprland 0.49 (Alpine 3.22, Mesa 25.1.9) runs with rounding, blur, shadows and
+  animations, without GPU errors. Omamobile's own Hyprland and Mesa versions are untested.
+- Landscape on the kickstand: monitor `transform, 3` with `input:touchdevice:transform = 1`.
+  Checked by eye and by tapping: the picture is upright and touch matches it.
+- Not tested yet: Bluetooth, audio, sensors, system suspend.
