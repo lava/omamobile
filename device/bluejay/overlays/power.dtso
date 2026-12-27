@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * The bootloader leaves the memory bus at 2028 MHz and nothing scales it.
+ * 1014 MHz, as gs101-raven.dts sets it.
+ */
+/dts-v1/;
+/plugin/;
+
+&acpm_ipc {
+	assigned-clocks = <&acpm_ipc 0>;	/* GS101_CLK_ACPM_DVFS_MIF */
+	assigned-clock-rates = <1014000000>;
+};
+
+/* The kernel's bootargs without pd_ignore_unused */
+&{/chosen} {
+	bootargs = "console=tty0 panic=10 clk_ignore_unused rdinit=/init";
+};
+
+/* Unused blocks the bootloader leaves powered: genpd turns them off (raven) */
+&pd_g2d {
+	status = "okay";
+};
+
+&pd_mfc {
+	status = "okay";
+};
+
+&pd_csis {
+	status = "okay";
+};
+
+&pd_pdp {
+	status = "okay";
+};
+
+&pd_dns {
+	status = "okay";
+};
+
+&pd_g3aa {
+	status = "okay";
+};
+
+&pd_ipp {
+	status = "okay";
+};
+
+&pd_itp {
+	status = "okay";
+};
+
+&pd_mcsc {
+	status = "okay";
+};
+
+&pd_gdc {
+	status = "okay";
+};
+
+&pd_tnr {
+	status = "okay";
+};
+
+&pd_bo {
+	status = "okay";
+};
+
+&pd_tpu {
+	status = "okay";
+};
