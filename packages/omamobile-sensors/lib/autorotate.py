@@ -20,6 +20,10 @@ turns the screen back to portrait for the same reason. The shell's lock
 state is polled once a second only while the screen is not in plain
 portrait or an orientation is waiting.
 
+The camera stays portrait too, as on Android: its layout is made for that,
+it turns its own buttons and takes its photos the way the phone is held.
+Hyprland's event socket says which window is in front (PORTRAIT_APPS).
+
   omamobile-autorotate [--monitor NAME] [--dry-run]
 """
 import argparse
@@ -36,6 +40,8 @@ from gi.repository import Gio, GLib, GLibUnix  # noqa: E402
 
 NAME = 'net.hadess.SensorProxy'
 PATH = '/net/hadess/SensorProxy'
+# Window classes that turn their own controls on a screen that stays portrait.
+PORTRAIT_APPS = {'omacam'}
 TRANSFORMS = {'normal': 0, 'left-up': 1, 'bottom-up': 2, 'right-up': 3}
 
 
@@ -66,6 +72,24 @@ def shell_locked(dry_run=False):
     except (OSError, subprocess.TimeoutExpired):
         return False
     return r.stdout.strip() == 'true'
+
+
+def event_socket():
+    """Hyprland's event socket, or None outside a Hyprland session."""
+    signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE')
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    if not signature or not runtime:
+        return None
+    return os.path.join(runtime, 'hypr', signature, '.socket2.sock')
+
+
+def window_class():
+    """The class of the window in front, '' when there is none."""
+    try:
+        window = json.loads(hyprctl('-j', 'activewindow').stdout or '{}')
+    except json.JSONDecodeError:
+        return ''
+    return window.get('class', '') if isinstance(window, dict) else ''
 
 
 def monitor(name=None):
@@ -108,6 +132,7 @@ class Rotator:
         self.current = None
         self.wanted = None      # the phone's orientation, applied once the shell unlocks
         self.lock_poll = 0      # GLib source id of the lock poll, 0 while idle
+        self.portrait_app = False       # a window of PORTRAIT_APPS is in front
         self.bus.signal_subscribe(NAME, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
                                   PATH, None, Gio.DBusSignalFlags.NONE, self._changed)
         Gio.bus_watch_name_on_connection(self.bus, NAME, Gio.BusNameWatcherFlags.NONE,
@@ -115,6 +140,48 @@ class Rotator:
         lock = Gio.File.new_for_path(lock_path())
         self.lock_monitor = lock.monitor_file(Gio.FileMonitorFlags.NONE, None)
         self.lock_monitor.connect('changed', lambda *a: self._update_claim())
+        self._watch_windows()
+
+    def _watch_windows(self):
+        """Follow the window in front; tried again later when Hyprland is away."""
+        path = event_socket()
+        if path is None:
+            return GLib.SOURCE_REMOVE
+        try:
+            conn = Gio.SocketClient().connect(Gio.UnixSocketAddress.new(path), None)
+        except GLib.Error as e:
+            log(f'window events: {e.message}')
+            GLib.timeout_add_seconds(5, self._watch_windows)
+            return GLib.SOURCE_REMOVE
+        self.events = conn      # kept: the stream ends with it
+        lines = Gio.DataInputStream.new(conn.get_input_stream())
+        lines.read_line_async(GLib.PRIORITY_DEFAULT, None, self._event)
+        if not self.args.dry_run:
+            self._front(window_class())
+        return GLib.SOURCE_REMOVE
+
+    def _event(self, lines, result):
+        try:
+            line, _ = lines.read_line_finish(result)
+        except GLib.Error:
+            line = None
+        if line is None:
+            self._front('')
+            GLib.timeout_add_seconds(5, self._watch_windows)
+            return
+        name, _, data = line.partition(b'>>')
+        if name == b'activewindow':
+            self._front(data.split(b',')[0].decode(errors='replace'))
+        lines.read_line_async(GLib.PRIORITY_DEFAULT, None, self._event)
+
+    def _front(self, window):
+        portrait = window in PORTRAIT_APPS
+        if portrait == self.portrait_app:
+            return
+        self.portrait_app = portrait
+        # Only while the rotation isn't locked: then the screen is left alone
+        if self.claimed and self.wanted is not None:
+            self._turn(self.wanted)
 
     def _call(self, method):
         try:
@@ -163,13 +230,16 @@ class Rotator:
         if t is None:
             return
         self.wanted = t
+        self._turn(t)
+
+    def _turn(self, t):
         if shell_locked(self.args.dry_run):
             if self.current != 0:
                 log('portrait while locked')
                 self._apply(0)
             self._poll_lock()
             return
-        self._apply(t)
+        self._apply(0 if self.portrait_app else t)
         if t != 0:
             self._poll_lock()
 
@@ -188,8 +258,8 @@ class Rotator:
         if locked and self.current != 0:
             log('portrait while locked')
             self._apply(0)
-        elif not locked and self.wanted is not None and self.wanted != self.current:
-            self._apply(self.wanted)
+        elif not locked and self.wanted is not None:
+            self._apply(0 if self.portrait_app else self.wanted)
         if locked or (self.wanted or 0) != 0:
             return True
         self.lock_poll = 0

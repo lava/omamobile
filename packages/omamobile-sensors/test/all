@@ -240,6 +240,30 @@ if command -v dbus-run-session >/dev/null; then
   grep -q "portrait while locked" "$tmp/rot-locked.log" || fail "autorotate holds portrait while the shell is locked"
   if grep -q "transform = 1" "$tmp/rot-locked.log"; then fail "autorotate rotated a locked screen"; fi
   pass "the lock screen stays portrait"
+
+  # the camera in front (events from a stand-in for Hyprland's socket): held
+  # portrait, and the orientation that waited comes once it's gone
+  mkdir -p "$tmp/run/hypr/test"
+  XDG_STATE_HOME=$tmp/state GIO_USE_VFS=local XDG_RUNTIME_DIR=$tmp/run HYPRLAND_INSTANCE_SIGNATURE=test \
+    dbus-run-session -- bash -c '
+    python3 - "$1/run/hypr/test/.socket2.sock" <<"PY" & w=$!
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen()
+c, _ = s.accept()
+c.sendall(b"workspace>>2\nactivewindow>>omacam,Camera, by omacam\n")
+time.sleep(8)
+c.sendall(b"activewindow>>,\n")
+time.sleep(4)
+PY
+    PYTHONPATH=lib python3 lib/sensor_proxy.py --backend test --session & p=$!
+    sleep 1
+    timeout 11 python3 lib/autorotate.py --session --dry-run 2> "$1/rot-camera.log" || true
+    kill $p $w' _ "$tmp" || true
+  grep -q "transform = 0" "$tmp/rot-camera.log" || { cat "$tmp/rot-camera.log" >&2; fail "autorotate runs with the camera in front"; }
+  held=$(grep -n "transform = [123]" "$tmp/rot-camera.log" | head -1)
+  [[ -n $held ]] || { cat "$tmp/rot-camera.log" >&2; fail "the screen turns once the camera is gone"; }
+  [[ $(grep -c "transform = 0" "$tmp/rot-camera.log") == 1 ]] || { cat "$tmp/rot-camera.log" >&2; fail "one portrait while the camera is in front"; }
+  pass "the camera keeps the screen portrait"
 fi
 
 # gyroscope over D-Bus: an fd stream, the fastest claim sets the rate, and
