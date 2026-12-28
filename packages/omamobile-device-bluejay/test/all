@@ -117,7 +117,11 @@ units=$(cd "$tmp/root/usr/lib/systemd/system" && find . ! -type d | sort | tr '\
   || fail "the camera's are the only system units: $units"
 policy="$tmp/root/usr/lib/modprobe.d/omamobile-bluejay.conf"
 camera="$tmp/root/usr/lib/modprobe.d/omamobile-camera.conf"
-[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera" ]] || fail "two modprobe policies"
+display="$tmp/root/usr/lib/modprobe.d/omamobile-display.conf"
+[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera"$'\n'"$display" ]] || fail "three modprobe policies"
+grep -qx 'options gs_dsim_cmd allow_tx=1' "$display" || fail "the panel takes brightness commands"
+grep -q 'chgrp video /sys%p/bl_power' "$tmp/root/usr/lib/udev/rules.d/20-omamobile-display.rules" \
+  || fail "the user may switch the panel off"
 start="$tmp/root/usr/bin/omamobile-camera-start"
 bash -n "$start" || fail "omamobile-camera-start parses"
 for m in $(sed -n 's/^load //p' "$start"); do
