@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /*
  * Bring-up only, on top of camera-uw-test: the receiver for the ultrawide
- * camera (CSIS link 2, its DC-PHY and capture memory).
+ * camera (CSIS link 1, its DC-PHY and capture memory).
  *
  * The camera block's power domain stays as the bootloader leaves it, on:
  * power.dtso hands it to genpd, which turns it off, and nothing restores the
@@ -39,6 +39,6 @@
 	status = "okay";
 };
 
-&csis2 {
+&csis1 {
 	status = "okay";
 };

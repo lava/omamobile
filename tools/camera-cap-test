@@ -42,7 +42,14 @@
 #   CSIS_OPTS=   extra gs201_csis parameters for one experiment, e.g.
 #                "cam_khz=0" (no CAM DVFS vote: CAM3b.5a), "int_khz=0" or
 #                "sysreg_link_sel=1" (one per boot)
+#   PMIC_MODS=   the camera supplies' drivers (default: by the phone's SoC;
+#                gs101 has the S2MPG11 and SLG51000)
 set -u
+if [ -z "${PMIC_MODS:-}" ]; then
+	PMIC_MODS="gpio_s2mpg13 slg51002_regulator"
+	grep -qz '^google,gs101$' /proc/device-tree/compatible &&
+		PMIC_MODS="gpio_s2mpg11 slg51000_regulator"
+fi
 LINK=${LINK:?LINK=2, the link the overlay enabled} W=${W:-2016} H=${H:-1508} DMA=${DMA:-0} CH=${CH:-0}
 PATTERN=${PATTERN:-2} FRAMES=${FRAMES:-4} SECS=${SECS:-5} CSIS_OPTS=${CSIS_OPTS:-}
 CTRLS=${CTRLS:-} SENSOR_OPTS=${SENSOR_OPTS:-} SENSOR=${SENSOR:-imx386}
@@ -58,7 +65,7 @@ say() { echo "cap-test: $*"; echo "cap-test: $*" > /dev/kmsg; }
 
 # Modules, in order; gs201_csis gets the step's parameters on every run.
 modprobe sec_acpm 2>/dev/null
-MODS="gpio_s2mpg13 slg51002_regulator $MOD phy_gs201_mipi_dcphy_rx"
+MODS="$PMIC_MODS $MOD phy_gs201_mipi_dcphy_rx"
 [ "$LENS" = 1 ] && MODS="$MODS $LENSMOD"
 for m in $MODS; do
 	modprobe "$m" || { say "modprobe $m failed"; exit 1; }
