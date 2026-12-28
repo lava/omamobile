@@ -74,6 +74,7 @@ in the table. See `device/cheetah/CAMERA-PLAN.md`, section 5.2.
 | `0057-ipa-simple-Autofocus-on-the-Pixel-9a-s-main-camera.patch` | Contrast autofocus on the S5KGN8, through the module's LC898129 lens driver, with the Pixel 7 Pro main camera's scan steps |
 | `0058-libcamera-Add-the-sensors-of-the-Motorola-Edge-50-Fu.patch` | The three cameras of the Motorola Edge 50 Fusion: IMX896, GC13A2 and S5KJD1 sensor helpers, with the black levels measured on the phone (64 at 10 bits) and their gain models, their properties, and tuning files with the lens shading fitted to white paper. Contrast autofocus on the two rear cameras. The IMX896 borrows the IMX386's stand-in colour matrices; the other two have none |
 | `0059-libcamera-Add-the-Sony-IMX355-sensor.patch` | The IMX355 (the Pixel 6a's front camera) sensor helper, with black level 64 at 10 bits and the kernel driver's 1024 / (1024 - code) gain, its properties, and a tuning file with the IMX386's stand-in colours |
+| `0060-libcamera-Add-the-Sony-IMX363-sensor.patch` | The IMX363 (the Pixel 6a's main camera) sensor helper, with black level 64 at 10 bits and Sony's 512 / (512 - code) gain, its properties, and a tuning file with the IMX355's stand-in colours and contrast autofocus through the module's LC898129 |
 | `libcamera-fix-python3.14-macro-redefinition.patch` | Arch's patch, unchanged (sha512 `8b54cbdf…`) |
 | `.SRCINFO` | `makepkg --printsrcinfo` output |
 

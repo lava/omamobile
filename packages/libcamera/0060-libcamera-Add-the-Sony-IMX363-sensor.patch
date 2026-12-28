@@ -1,0 +1,153 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Benno Evers <benno@bmevers.de>
+Date: Mon, 28 Dec 2026 20:00:00 +0100
+Subject: [PATCH] libcamera: Add the Sony IMX363 sensor
+
+The IMX363 is the main camera of the Google Pixel 6a. Add a camera sensor
+helper with the analogue gain 512 / (512 - code), the sensor properties
+(1.4 um unit cell, two-frame delays) and a tuning file with the IMX355's
+stand-in colours and contrast autofocus through the module's LC898129.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -630,6 +630,19 @@
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("imx355", CameraSensorHelperImx355)
+ 
++class CameraSensorHelperImx363 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperImx363()
++	{
++		/* 64 at 10 bits, measured on the Pixel 6a's main camera. */
++		blackLevel_ = 4096;
++		/* Sony's usual analogue gain register: 512 / (512 - code). */
++		gain_ = AnalogueGainLinear{ 0, 512, -1, 512 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("imx363", CameraSensorHelperImx363)
++
+ class CameraSensorHelperImx386 : public CameraSensorHelper
+ {
+ public:
+--- a/src/ipa/simple/data/imx363.yaml
++++ b/src/ipa/simple/data/imx363.yaml
+@@ -0,0 +1,78 @@
++# SPDX-License-Identifier: CC0-1.0 AND BSD-2-Clause
++#
++# Sony IMX363 (the Pixel 6a's main camera), not calibrated yet. The black
++# level comes from the sensor's helper.
++#
++# The colour matrices and the white balance's colour temperature curve are
++# a stand-in: the IMX519 matrices and curve from libcamera's
++# src/ipa/rpi/vc4/data/imx519.json (rpi.ccm, rpi.awb), Copyright 2019-2020
++# Raspberry Pi Ltd, BSD-2-Clause (see REUSE.toml and
++# LICENSES/BSD-2-Clause.txt). The IMX519 is another Sony mobile-class
++# Bayer sensor with a similar pixel (1.22 um against 1.4 um), and any
++# such matrix is closer to the truth than none: without one the software
++# ISP shows the sensor's own, washed-out colours. Replace them with a
++# calibration of this sensor.
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++      # (colour temperature, R/G, B/G) for ColourTemperature
++      ctCurve: [ 2890.0, 0.7328, 0.3734,
++                 3550.0, 0.6228, 0.4763,
++                 4500.0, 0.5208, 0.5825,
++                 5700.0, 0.4467, 0.6671,
++                 7900.0, 0.3858, 0.7411 ]
++  - Ccm:
++      ccms:
++        - ct: 2890
++          ccm: [ 1.36754, -0.18448, -0.18306,
++                -0.32356,  1.44826, -0.12471,
++                -0.00412, -0.69936,  1.70348 ]
++        - ct: 2920
++          ccm: [ 1.26704,  0.01624, -0.28328,
++                -0.28516,  1.38934, -0.10419,
++                -0.04854, -0.82211,  1.87066 ]
++        - ct: 3550
++          ccm: [ 1.42836, -0.27235, -0.15601,
++                -0.28751,  1.41075, -0.12325,
++                -0.01812, -0.54849,  1.56661 ]
++        - ct: 4500
++          ccm: [ 1.36328, -0.19569, -0.16759,
++                -0.25254,  1.52248, -0.26994,
++                -0.01575, -0.53155,  1.54729 ]
++        - ct: 5700
++          ccm: [ 1.49207, -0.37245, -0.11963,
++                -0.21493,  1.40005, -0.18512,
++                -0.03781, -0.38779,  1.42561 ]
++        - ct: 7900
++          ccm: [ 1.34849, -0.05425, -0.29424,
++                -0.22182,  1.77684, -0.55502,
++                -0.07403, -0.55336,  1.62739 ]
++  # Hues, vibrance and shadow lift, tuned by eye on our own daylight shots
++  # against our own shots of the same scenes from another phone: greens
++  # towards yellow, blue skies out of violet, dull colours livelier, reds
++  # and warm colours left alone (an offline preview made gravel pink and
++  # skies cyan with more), shadows lifted (Look in algorithms/look.cpp).
++  - Look:
++      #          0  30  60  90 120 150  180  210  240 270 300  330
++      hueShift: [ -5, -2,  0,  0,  0, -5, -15, -15, -6,  0,  0, -5 ]
++      vibrance: [ 0.6, 0.4, 0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 0.8, 0.4, 0.4, 0.6 ]
++      vibranceLimit: 1.0
++      toneLift: 0.45
++  # Defaults for applications that do not set the controls.
++  - Adjust:
++      contrast: 1.2
++  # Luma and chroma noise reduction and sharpening, scaled with the gain
++  - Detail:
++      sharpen: 0.6
++      denoise: 0.015
++      chromaDenoise: 0.03
++  - Agc:
++  # Contrast autofocus through the module's LC898129 lens (0-1023), with
++  # the scan steps of the Pixel 7 Pro's main camera
++  - Af:
++      coarseSteps: 8
++      fineSteps: 32
++...
+--- a/src/ipa/simple/data/meson.build
++++ b/src/ipa/simple/data/meson.build
+@@ -3,6 +3,7 @@
+ conf_files = files([
+     'gc13a2.yaml',
+     'imx355.yaml',
++    'imx363.yaml',
+     'imx386.yaml',
+     'imx896.yaml',
+     's5k3j1.yaml',
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -277,6 +277,22 @@
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "imx363", {
++			.unitCellSize = { 1400, 1400 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeSolidColor, 1 },
++				{ controls::draft::TestPatternModeColorBars, 2 },
++				{ controls::draft::TestPatternModeColorBarsFadeToGray, 3 },
++				{ controls::draft::TestPatternModePn9, 4 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "imx386", {
+ 			.unitCellSize = { 1250, 1250 },
+ 			.testPatternModes = {
+-- 
+2.43.0
+
