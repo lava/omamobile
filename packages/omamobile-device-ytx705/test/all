@@ -19,4 +19,10 @@ grep -q 'ENV{ID_PART_ENTRY_NAME}!="userdata".*ENV{UDISKS_IGNORE}="1"' "$srule"
 # Screen and touch must share one transform (the kernel aligns their axes)
 lua=$tmp/root/usr/share/omamobile/hypr/device.lua
 [[ $(grep -o 'transform = [0-9]' "$lua" | sort -u | wc -l) == 1 && $(grep -c 'transform = [0-9]' "$lua") == 2 ]]
+# Speakers: the level cap stays, and Chromium gets its flag exactly once
+hifi=$tmp/root/usr/share/alsa/ucm2/Lenovo/ytx705/HiFi.conf
+[[ -f $tmp/root/usr/share/alsa/ucm2/conf.d/lenovo-ytx705/lenovo-ytx705.conf ]]
+[[ $(grep -c "Digital Volume Control' 90\"" "$hifi") == 2 && $(grep -c "Amp Gain Volume' 0\"" "$hifi") == 2 ]]
+envd=$tmp/root/usr/share/uwsm/env.d/20-omamobile-ytx705-graphics
+[[ $(CHROMIUM_USER_FLAGS=--foo sh -c '. "$1"; . "$1"; echo "$CHROMIUM_USER_FLAGS"' _ "$envd") == "--foo --disable-gpu-rasterization" ]]
 echo "ok - omamobile-device-ytx705 package staging"

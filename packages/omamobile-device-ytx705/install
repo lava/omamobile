@@ -15,6 +15,10 @@ done < <(cd vendor && find . -type f -printf '%P\n')
 install -d "$destination/etc/systemd/system"
 ln -sfn /dev/null "$destination/etc/systemd/system/systemd-firstboot.service"
 install -Dm644 hypr/device.lua "$destination/usr/share/omamobile/hypr/device.lua"
+for file in conf.d/lenovo-ytx705/lenovo-ytx705.conf Lenovo/ytx705/HiFi.conf; do
+  install -Dm644 "ucm2/$file" "$destination/usr/share/alsa/ucm2/$file"
+done
+install -Dm644 uwsm/env.d/20-omamobile-ytx705-graphics "$destination/usr/share/uwsm/env.d/20-omamobile-ytx705-graphics"
 install -Dm644 device.conf "$destination/usr/share/omamobile/device.conf"
 install -Dm644 etc/omamobile-mirrorlist "$destination/etc/pacman.d/omamobile-mirrorlist"
 install -Dm644 LICENSE "$destination/usr/share/licenses/omamobile-device-ytx705/LICENSE"

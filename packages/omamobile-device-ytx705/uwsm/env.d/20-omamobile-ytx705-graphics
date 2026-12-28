@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Sourced by uwsm (POSIX shell). Mesa 26.3.3's ir3 shader compiler never returns
+# from one of Chromium's rasterization shaders on the Adreno 505: no window for
+# two minutes, then software drawing. Arch's launcher reads this variable.
+case " ${CHROMIUM_USER_FLAGS:-} " in
+  *" --disable-gpu-rasterization "*) ;;
+  *) CHROMIUM_USER_FLAGS="${CHROMIUM_USER_FLAGS:+${CHROMIUM_USER_FLAGS} }--disable-gpu-rasterization" ;;
+esac
+export CHROMIUM_USER_FLAGS
