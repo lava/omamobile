@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Bring-up only, on top of camera-uw-test: the receiver for the ultrawide
+ * camera (CSIS link 2, its DC-PHY and capture memory).
+ *
+ * The camera block's power domain stays as the bootloader leaves it, on:
+ * power.dtso hands it to genpd, which turns it off, and nothing restores the
+ * block's access settings and clocks when it comes back. So pd_csis, pd_pdp
+ * and pd_ipp (a child of pd_pdp) are taken out of genpd's hands here. That
+ * costs idle power; it goes away once the drivers can power-cycle the block.
+ *
+ * phy_gs201_mipi_dcphy_rx and gs201_csis are blacklisted like the camera's
+ * other drivers (modprobe.d/omamobile-camera.conf).
+ */
+/dts-v1/;
+/plugin/;
+
+&pd_csis {
+	status = "disabled";
+};
+
+&pd_pdp {
+	status = "disabled";
+};
+
+&pd_ipp {
+	status = "disabled";
+};
+
+&camera_pool {
+	status = "okay";
+};
+
+&sysreg_csis {
+	status = "okay";
+};
+
+&csis_dcphy {
+	status = "okay";
+};
+
+&csis2 {
+	status = "okay";
+};
