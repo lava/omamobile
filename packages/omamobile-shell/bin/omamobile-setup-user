@@ -526,6 +526,10 @@ fi
 if omarchy-done ensure omamobile-call-plugin; then
   add_plugin omamobile.call
 fi
+# Alarms (omamobile.alarm): what omalarm rings, over the lock too.
+if omarchy-done ensure omamobile-alarm-plugin; then
+  add_plugin omamobile.alarm
+fi
 # The back gesture (omamobile.back): swipe in from a side edge for Escape.
 if omarchy-done ensure omamobile-back-plugin; then
   add_plugin omamobile.back

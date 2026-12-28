@@ -960,7 +960,7 @@ function urlLaunchArgv(url) {
 // when a layer surface maps and unmaps (openlayer>>NAMESPACE,
 // closelayer>>NAMESPACE); the quick-settings shade isn't here, since it
 // covers only part of the screen.
-var COVERING_LAYERS = ["omamobile-switcher", "omamobile-call"]
+var COVERING_LAYERS = ["omamobile-switcher", "omamobile-call", "omamobile-alarm"]
 
 // The covering surfaces mapped after one Hyprland event: { namespace: count }
 // (a surface per screen counts once each). Anything else returns `open`.
