@@ -188,7 +188,7 @@ Item {
       t.release(0, strip, x, y - 72).commit()
       wait(30)
       compare(voiceCalls("start"), 0, "moved past the threshold first: no voice, " + JSON.stringify(Quickshell.executed))
-      compare(ticks(), 0)
+      compare(ticks(), 1, "only the swipe's own tick")
     }
 
     function test_a_tap_and_a_double_tap_never_open_voice() {
@@ -366,7 +366,7 @@ Item {
       verify(strip.height > 0)
       swipeUp(strip, strip.width / 2, strip.height / 2)
       compare(page.closed, 1)
-      compare(JSON.stringify(Quickshell.executed), "[]", "already home: no workspace, no drawer, no recent apps")
+      compare(JSON.stringify(Quickshell.executed.filter(function(a) { return a.join(" ").indexOf("fbcli") < 0 })), "[]", "already home: no workspace, no drawer, no recent apps")
       tryCompare(harness, "pageStripShown", false)
     }
 

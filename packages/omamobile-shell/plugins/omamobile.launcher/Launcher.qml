@@ -635,6 +635,7 @@ Item {
     console.log("omamobile-home-indicator: pages", was)
     if (oskOpen) keyboardCall("hideKeyboard")
     if (was === "held") return true
+    tick()
     if (opened) dismiss(0)
     if (appOnScreen) goHome()
     return true
@@ -662,12 +663,17 @@ Item {
   }
   readonly property var voice: voiceLink.item ? voiceLink.item.voice : null
 
+  // One haptic tick as a gesture takes: feedbackd's button-pressed, so the
+  // feedback profile decides.
+  function tick() {
+    Quickshell.execDetached(["sh", "-c", "command -v fbcli >/dev/null 2>&1 && exec fbcli -E button-pressed"])
+  }
+
   // A hold on the pill (over an app) or the search pill (the home screen):
   // the voice bar, listening, with a haptic tick as the hold takes, as
-  // Android's assistant gesture does (feedbackd's button-pressed, so the
-  // feedback profile decides).
+  // Android's assistant gesture does.
   function voiceHold() {
-    Quickshell.execDetached(["sh", "-c", "command -v fbcli >/dev/null 2>&1 && exec fbcli -E button-pressed"])
+    tick()
     return voiceCall("start")
   }
 
@@ -705,6 +711,7 @@ Item {
   }
 
   function showRecents() {
+    tick()
     // Through the CLI, like the dock's swipe: a plugin may only summon
     // panels it owns, and the switcher is its own plugin.
     Quickshell.execDetached(["omarchy-shell", "shell", "summon", "omamobile.switcher", "{}"])
@@ -1379,14 +1386,19 @@ Item {
         } else if (!recents && swipeY < -24 && root.opened) {
           // Over the drawer (searching): the keyboard goes and the drawer
           // closes, back to the home screen.
+          root.tick()
           root.keyboardCall("hideKeyboard")
           root.dismiss(0)
         } else if (!recents && swipeY < -24 && !root.appOnScreen) {
           // On the home screen (the keyboard's strip, no app): the drawer
           // opens, as the dock's swipe does, and the keyboard goes.
+          root.tick()
           root.keyboardCall("hideKeyboard")
           root.expand()
-        } else if (!recents && swipeY < -24) root.goHome()
+        } else if (!recents && swipeY < -24) {
+          root.tick()
+          root.goHome()
+        }
       }
     }
 
