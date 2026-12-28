@@ -20,6 +20,10 @@ turns the screen back to portrait for the same reason. The shell's lock
 state is polled once a second only while the screen is not in plain
 portrait or an orientation is waiting.
 
+The camera stays portrait too, as on Android: its layout is made for that,
+it turns its own buttons and takes its photos the way the phone is held.
+Hyprland's event socket says which window is in front (PORTRAIT_APPS).
+
 A Hyprland config reload (a setting that ends in hyprctl reload) puts the
 monitor back to its configured transform: after Hyprland's configreloaded
 event the rotation is applied again.
@@ -41,6 +45,8 @@ from gi.repository import Gio, GLib, GLibUnix  # noqa: E402
 
 NAME = 'net.hadess.SensorProxy'
 PATH = '/net/hadess/SensorProxy'
+# Window classes that turn their own controls on a screen that stays portrait.
+PORTRAIT_APPS = {'omacam'}
 TRANSFORMS = {'normal': 0, 'left-up': 1, 'bottom-up': 2, 'right-up': 3}
 
 
@@ -78,6 +84,15 @@ def shell_locked(dry_run=False):
     except (OSError, subprocess.TimeoutExpired):
         return False
     return r.stdout.strip() == 'true'
+
+
+def window_class():
+    """The class of the window in front, '' when there is none."""
+    try:
+        window = json.loads(hyprctl('-j', 'activewindow').stdout or '{}')
+    except json.JSONDecodeError:
+        return ''
+    return window.get('class', '') if isinstance(window, dict) else ''
 
 
 def monitor(name=None):
@@ -132,6 +147,7 @@ class Rotator:
         self.current = None
         self.wanted = None      # the phone's orientation, applied once the shell unlocks
         self.lock_poll = 0      # GLib source id of the lock poll, 0 while idle
+        self.portrait_app = False       # a window of PORTRAIT_APPS is in front
         self._watch_hyprland()
         self.bus.signal_subscribe(NAME, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
                                   PATH, None, Gio.DBusSignalFlags.NONE, self._changed)
@@ -140,6 +156,15 @@ class Rotator:
         lock = Gio.File.new_for_path(lock_path())
         self.lock_monitor = lock.monitor_file(Gio.FileMonitorFlags.NONE, None)
         self.lock_monitor.connect('changed', lambda *a: self._update_claim())
+
+    def _front(self, window):
+        portrait = window in PORTRAIT_APPS
+        if portrait == self.portrait_app:
+            return
+        self.portrait_app = portrait
+        # Only while the rotation isn't locked: then the screen is left alone
+        if self.claimed and self.wanted is not None:
+            self._turn(self.wanted)
 
     def _call(self, method):
         try:
@@ -188,13 +213,16 @@ class Rotator:
         if t is None:
             return
         self.wanted = t
+        self._turn(t)
+
+    def _turn(self, t):
         if shell_locked(self.args.dry_run):
             if self.current != 0:
                 log('portrait while locked')
                 self._apply(0)
             self._poll_lock()
             return
-        self._apply(t)
+        self._apply(0 if self.portrait_app else t)
         if t != 0:
             self._poll_lock()
 
@@ -222,6 +250,8 @@ class Rotator:
         GLibUnix.fd_add_full(GLib.PRIORITY_DEFAULT, self.events.fileno(),
                              GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR,
                              self._hyprland_event)
+        if not self.args.dry_run:
+            self._front(window_class())
         return False
 
     def _hyprland_event(self, fd, condition):
@@ -233,9 +263,13 @@ class Rotator:
             data = b''
         if not data:
             self.events.close()
+            self._front('')
             GLib.timeout_add_seconds(5, self._watch_hyprland)
             return False
         *lines, self.event_tail = (self.event_tail + data).split(b'\n')
+        for line in lines:
+            if line.startswith(b'activewindow>>'):
+                self._front(line[14:].split(b',')[0].decode(errors='replace'))
         if any(line.startswith(b'configreloaded>>') for line in lines):
             self._config_reloaded()
         return True
@@ -258,8 +292,8 @@ class Rotator:
         if locked and self.current != 0:
             log('portrait while locked')
             self._apply(0)
-        elif not locked and self.wanted is not None and self.wanted != self.current:
-            self._apply(self.wanted)
+        elif not locked and self.wanted is not None:
+            self._apply(0 if self.portrait_app else self.wanted)
         if locked or (self.wanted or 0) != 0:
             return True
         self.lock_poll = 0
