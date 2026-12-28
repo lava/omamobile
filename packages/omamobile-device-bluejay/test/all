@@ -21,6 +21,10 @@ if [[ -f ../omamobile-device-cheetah/src/reboot-to.c ]]; then
     ../omamobile-device-cheetah/vendor/udev/rules.d/10-omamobile-storage.rules \
     || fail "the storage rule drifted from the cheetah package"
   pass "the storage rule matches the cheetah package"
+  cmp -s vendor/udev/rules.d/70-omamobile-dma-heap.rules \
+    ../omamobile-device-cheetah/vendor/udev/rules.d/70-omamobile-dma-heap.rules \
+    || fail "the camera memory rule drifted from the cheetah package"
+  pass "the camera memory rule matches the cheetah package"
   cmp -s etc/omamobile-mirrorlist ../omamobile-device-cheetah/etc/omamobile-mirrorlist \
     || fail "the mirrorlist drifted from the cheetah package"
   pass "the mirrorlist matches the cheetah package"
@@ -77,6 +81,7 @@ pass "reboot-to compiles"
 ./install "$tmp/root" "$tmp/build"
 for f in usr/bin/reboot-to \
          usr/lib/udev/rules.d/10-omamobile-storage.rules \
+         usr/lib/udev/rules.d/70-omamobile-dma-heap.rules \
          usr/lib/systemd/network/20-usb-gadget.network \
          usr/lib/systemd/logind.conf.d/10-omamobile-power-key.conf \
          usr/lib/systemd/sleep.conf.d/10-omamobile.conf \
