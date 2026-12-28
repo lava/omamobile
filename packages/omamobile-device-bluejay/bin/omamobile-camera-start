@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # Load the camera drivers once the system is up, hang-safe. The Pixel 7 Pro's
-# script (omamobile-device-cheetah) with the Pixel 6a's drivers: only the
-# ultrawide has them so far.
+# script (omamobile-device-cheetah) with the Pixel 6a's drivers: the ultrawide
+# and the front camera; the main one has none yet.
 #
 # The modules stay blacklisted for autoload (modprobe.d/omamobile-camera.conf);
 # omamobile-camera.timer runs this some time after boot. Order: the PMIC
@@ -40,7 +40,7 @@ load() {
 }
 load gpio_s2mpg11 slg51000_regulator
 udevadm settle -t 10
-load imx386 phy_gs201_mipi_dcphy_rx gs201_csis
+load imx386 imx355 phy_gs201_mipi_dcphy_rx gs201_csis
 udevadm settle -t 10
 
 rm -f "$marker"
