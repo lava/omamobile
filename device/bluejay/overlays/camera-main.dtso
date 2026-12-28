@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+/*
+ * The main camera, on top of camera-uw-test (its supplies) and
+ * camera-uw-capture (the receiver's shared parts and the camera block's
+ * power): USI1 as I2C with the Sony IMX363 and its LC898129 lens, and CSIS
+ * link 0.
+ *
+ * The drivers are blacklisted like the camera's others
+ * (modprobe.d/omamobile-camera.conf).
+ */
+/dts-v1/;
+/plugin/;
+
+&usi1 {
+	status = "okay";
+};
+
+&hsi2c_1 {
+	status = "okay";
+};
+
+&cam_main {
+	status = "okay";
+};
+
+&cam_main_lens {
+	status = "okay";
+};
+
+&csis0 {
+	status = "okay";
+};
