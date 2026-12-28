@@ -14,6 +14,8 @@ install -Dm644 vendor/udev/rules.d/20-omamobile-display.rules \
   "$destination/usr/lib/udev/rules.d/20-omamobile-display.rules"
 install -Dm644 vendor/udev/rules.d/72-omamobile-feedbackd.rules \
   "$destination/usr/lib/udev/rules.d/72-omamobile-feedbackd.rules"
+install -Dm644 vendor/feedbackd/google,gs101-bluejay.json \
+  "$destination/usr/share/feedbackd/themes/google,gs101-bluejay.json"
 install -Dm644 vendor/systemd/network/20-usb-gadget.network \
   "$destination/usr/lib/systemd/network/20-usb-gadget.network"
 install -Dm644 vendor/systemd/logind.conf.d/10-omamobile-power-key.conf \
