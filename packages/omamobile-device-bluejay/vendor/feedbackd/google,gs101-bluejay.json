@@ -1,0 +1,14 @@
+{
+  "name": "google,gs101-bluejay",
+  "parent-name": "default",
+  "profiles": [
+    {
+      "name": "quiet",
+      "feedbacks": [
+        { "event-name": "button-pressed", "type": "VibraPattern", "magnitudes": [ 0.7 ], "durations": [ 24 ] },
+        { "event-name": "key-pressed", "type": "VibraPattern", "magnitudes": [ 0.5 ], "durations": [ 16 ] },
+        { "event-name": "notification-new-generic", "type": "VibraPattern", "magnitudes": [ 0.6, 0.0, 0.6 ], "durations": [ 60, 150, 60 ] }
+      ]
+    }
+  ]
+}
