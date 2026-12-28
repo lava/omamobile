@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+/*
+ * The front camera, on top of camera-uw-test (its supplies) and
+ * camera-uw-capture (the receiver's shared parts and the camera block's
+ * power): USI2 as I2C with the Sony IMX355, and CSIS link 4.
+ *
+ * imx355 is blacklisted like the camera's other drivers
+ * (modprobe.d/omamobile-camera.conf).
+ */
+/dts-v1/;
+/plugin/;
+
+&usi2 {
+	status = "okay";
+};
+
+&hsi2c_2 {
+	status = "okay";
+};
+
+&cam_front {
+	status = "okay";
+};
+
+&csis4 {
+	status = "okay";
+};
