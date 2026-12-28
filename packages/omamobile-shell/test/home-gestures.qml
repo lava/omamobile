@@ -221,6 +221,23 @@ Item {
       compare(fakeDrawer.begins, 0, "neither is a drawer swipe")
     }
 
+    // Icon and name never leave their cell or touch each other, upright and
+    // on the side: the Pixel 6a's and 7 Pro's cells.
+    Component { id: tileComponent; AppTile { home: homeStub; entry: ({ app: "chromium" }) } }
+    function test_a_tile_fits_its_cell_data() {
+      return [{ tag: "6a upright", w: 90, h: 107, beside: false }, { tag: "6a on its side", w: 133, h: 52, beside: true },
+              { tag: "7 Pro upright", w: 120, h: 151, beside: false }, { tag: "7 Pro on its side", w: 173, h: 87, beside: false }]
+    }
+    function test_a_tile_fits_its_cell(data) {
+      var tile = createTemporaryObject(tileComponent, view, { width: data.w, height: data.h })
+      var icon = findChild(tile, "tileIcon"), name = findChild(tile, "tileName")
+      compare(tile.beside, data.beside)
+      verify(icon.y > -1 && icon.y + icon.height <= data.h, "icon " + icon.y + "+" + icon.height)
+      verify(name.y >= 0 && name.y + name.height <= data.h, "name " + name.y + "+" + name.height)
+      verify(data.beside ? name.x >= icon.x + icon.width : name.y >= icon.y + icon.height)
+      verify(name.width >= 60, "room for a name: " + name.width)
+    }
+
     function test_a_hold_carries_what_it_landed_on() {
       homeStub.carry = []
       homeStub.ticks = 0

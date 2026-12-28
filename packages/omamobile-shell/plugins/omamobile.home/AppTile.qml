@@ -20,6 +20,11 @@ Item {
   readonly property bool missing: !desktopEntry
   readonly property var library: home ? home.appLibrary : null
 
+  // A cell too low for an icon over its name, and wide: a phone on its side
+  // with a short screen (133x52 on the Pixel 6a, where every name lay under
+  // the next icon). The name goes beside the icon there.
+  readonly property bool beside: height < 68 && width >= 110
+
   opacity: missing ? 0.45 : 1
 
   Rectangle {
@@ -32,9 +37,9 @@ Item {
 
   Image {
     id: icon
-    anchors.horizontalCenter: parent.horizontalCenter
-    anchors.bottom: parent.verticalCenter
-    anchors.bottomMargin: -Math.round(width * 0.18)
+    objectName: "tileIcon"
+    x: tile.beside ? 4 : (tile.width - width) / 2
+    y: tile.beside ? (tile.height - height) / 2 : tile.height / 2 - height + Math.round(width * 0.18)
     // Phone-sized, like a home-screen icon on iOS: most of the cell's width.
     // Up to 128 px of cell width (the 7 Pro's and the 9a's default grids,
     // about 120 px) it is exactly as before, capped at 64. A wider cell
@@ -42,7 +47,7 @@ Item {
     // height limit keeps the icon's top in the cell and room for its name.
     // It takes the larger of the two, so a wide but short cell (the 7 Pro
     // on its side) keeps its old size: this only ever grows an icon.
-    width: tile.width > 128
+    width: tile.beside ? Math.min(40, tile.height - 8) : tile.width > 128
            ? Math.max(Math.min(64, Math.max(40, Math.min(tile.width, tile.height) * 0.62)),
                       Math.min(tile.width * 0.62, tile.height * 0.6))
            : Math.min(64, Math.max(40, Math.min(tile.width, tile.height) * 0.62))
@@ -58,13 +63,11 @@ Item {
   }
 
   Text {
-    anchors.top: icon.bottom
-    anchors.topMargin: Style.spacing.md
-    anchors.left: parent.left
-    anchors.right: parent.right
-    anchors.leftMargin: Style.spacing.xs
-    anchors.rightMargin: Style.spacing.xs
-    horizontalAlignment: Text.AlignHCenter
+    objectName: "tileName"
+    x: tile.beside ? icon.x + icon.width + 6 : Style.spacing.xs
+    y: tile.beside ? (tile.height - height) / 2 : icon.y + icon.height + Style.spacing.md
+    width: tile.width - x - (tile.beside ? 0 : Style.spacing.xs)
+    horizontalAlignment: tile.beside ? Text.AlignLeft : Text.AlignHCenter
     textFormat: Text.PlainText
     text: tile.missing ? (tile.entry ? tile.entry.app : "") : (tile.library ? tile.library.entryName(tile.desktopEntry) : tile.desktopEntry.name)
     color: tile.home ? tile.home.foreground : "white"
@@ -73,7 +76,7 @@ Item {
     style: Text.Outline
     styleColor: Util.alpha(Commons.Color.menu.background, 0.85)
     font.family: Style.font.family
-    font.pixelSize: Style.font.caption + 3
+    font.pixelSize: Style.font.caption + (tile.beside ? 2 : 3)
     font.weight: Font.DemiBold
     elide: Text.ElideRight
     maximumLineCount: 1
