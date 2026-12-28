@@ -133,4 +133,9 @@ Unit: YT-X705F (EEA), 4 GB RAM, stock build `YT-X705F_S001137_220721_ROW`.
   Without them the first-boot step "services and firewall" fails, the SSH rule is never
   saved and incoming connections stay blocked. With them ufw stops and starts cleanly
   and SSH works on `usb0`.
-- Not tested yet: Bluetooth, audio, sensors, system suspend.
+- Bluetooth: `hci0` powers on and a scan finds devices. Pairing is untested.
+- Speakers: two TAS2562 amplifiers at 0x4e (left, reset GPIO 16) and 0x4c (right, reset
+  GPIO 20) on the I2C bus at 0x7af6000, fed by quinary MI2S (GPIO 85-88) through the
+  ADSP. A device tree for them is written but has not run yet. The ADSP firmware
+  (`adsp.*`) comes from the modem partition.
+- Not tested yet: speakers, microphones, sensors, system suspend.
