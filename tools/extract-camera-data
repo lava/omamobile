@@ -47,7 +47,7 @@ receive equaliser at the HAL's defaults for a camera without a preset
 Usage:
   tools/extract-camera-data --apex PATH/com.google.pixel.camera.hal.apex [-d DIR]
   tools/extract-camera-data --hal PATH/liblyric_hwl.so [-d DIR]
-  tools/extract-camera-data --hal ... --sensor imx386|s5kgn1|s5k3j1|s5kgm5|imx712|s5kgn8|none [-o OUT]
+  tools/extract-camera-data --hal ... --sensor imx386|s5kgn1|s5k3j1|s5kgm5|imx363|imx712|s5kgn8|none [-o OUT]
       [--phy-output OUT | --no-phy] [--with-pd] [--list]
   tools/extract-camera-data --hal ... --sensor imx858-uw|imx858-front|imx858-tele [-d DIR]
   tools/extract-camera-data --hal ... --sensor s5kgnk [--quad-bayer] [-d DIR]
@@ -57,6 +57,9 @@ file version 1; give it with --sensor imx712 --no-phy. Its main camera, a
 Samsung S5KGN8 (s5kgn8-main.bin, data file version 2), is found as the
 S5K3J1 is, through the settings object its driver holds: --sensor s5kgn8
 --no-phy.
+
+The Pixel 6a's main camera, a Sony IMX363 (imx363-main.bin, data file
+version 1), is found the same way: --sensor imx363.
 
 On Pixel 9 Pro XL, name each IMX858 separately. The two rear IMX858
 entries have identical mode lists in the checked HAL. The front sensor
@@ -1182,6 +1185,75 @@ def build_imx712(hal):
     return init, samsung_dedupe(modes)
 
 
+# --- Sony IMX363 (Pixel 6a main camera) --------------------------------------
+
+IMX363_CHIP_ID = 0x0363
+IMX363_BAYER = 0                # RGGB [I]
+# As the IMX712's, but 1432 bytes apart and with the rate at 0x150; the
+# selectors return the array and its count, slots -2 and -5 in the checked HAL
+# (CP4A.261205.008.B2 for bluejay, liblyric_hwl.so sha256 62fdaaf2...).
+IMX363_REC_SIZE = 1432
+IMX363_REC_PIXEL_RATE = 0x150
+IMX363_FPS = 60                 # of a size's several rates, the one to keep
+
+
+def build_imx363(hal):
+    """Init and mode lists of the IMX363 driver, found as the IMX712's. The
+    HAL has several modes of one size that differ in frame rate; the kernel
+    driver picks modes by size, so one of each is kept: the one closest to
+    60 fps, which the frame length can slow down but not speed up."""
+    emu = Emu(hal)
+    fn = samsung_model_fn(emu, IMX363_CHIP_ID)
+    tables = gn1_vtables(emu, fn)
+    if not tables:
+        die("no virtual table holds the IMX363 model-ID function")
+    gn1_run_initialisers(emu, fn)
+
+    def probe(vt, init_sel, modes_sel):
+        this = emu._alloc(SAMSUNG_THIS_SIZE)
+        emu.uc.mem_write(this, bytes(SAMSUNG_THIS_SIZE))
+        try:
+            ptr = emu.call(init_sel, this)
+            count = emu.uc.reg_read(A.UC_ARM64_REG_X1)
+            init = read_regs(emu, ptr, ptr + 16 * count) if 0 < count < 20000 else None
+            if not init or 0x0136 not in regs_dict(init):
+                return []
+            begin = emu.call(modes_sel, this)
+            count = emu.uc.reg_read(A.UC_ARM64_REG_X1)
+            vector = samsung_mode_vector(emu, begin)
+        except EMU_ERRORS:
+            return []
+        if not vector or vector[0] != count * IMX363_REC_SIZE:
+            return []
+        return [(init, begin, vector[1])]
+
+    found = find_layout(emu, "IMX363", tables, probe)
+    if len(found) != 1:
+        die(f"IMX363: {len(found)} drivers with lists, expected one: unknown HAL version")
+    init, begin, recs = found[0]
+    best = {}
+    for off, regs in recs:
+        if any(v > 0xFF for _, v in regs):
+            die("IMX363 mode list with 16-bit values: unknown HAL version")
+        merged = regs_dict(init)
+        merged.update(regs_dict(regs))
+        info = mode_info(list(merged.items()))
+        if not info:
+            die("IMX363 mode list without standard geometry registers")
+        rec = begin + off - off % IMX363_REC_SIZE
+        hal_rate = struct.unpack("<I", emu.read(rec + IMX363_REC_PIXEL_RATE, 4))[0]
+        if abs(hal_rate - info["pixel_rate"]) > info["pixel_rate"] // 1000:
+            die(f"IMX363 mode {info['width']}x{info['height']}: pixel rate "
+                f"{info['pixel_rate']} vs the HAL's {hal_rate}: unknown HAL version")
+        if merged.get(0x0114, 0) != 3:
+            die("IMX363 mode not on 4 lanes: unknown HAL version")
+        size = info["width"], info["height"]
+        if size not in best or abs(info["fps"] - IMX363_FPS) < \
+                abs(best[size][0]["fps"] - IMX363_FPS) - 0.05:
+            best[size] = (info, regs)
+    return init, list(best.values())
+
+
 # --- Sony IMX858 (Pixel 9 Pro XL) -------------------------------------------
 
 IMX858_CHIP_ID = 0x0858
@@ -2027,6 +2099,19 @@ def run_imx712(hal, args, out):
         print(f"wrote {out}: install as {FW_DIR}/imx712-uw.bin")
 
 
+def run_imx363(hal, args, out):
+    init, modes = build_imx363(hal)
+    print(f"IMX363 init: {len(init)} register writes")
+    for info, regs in modes:
+        print(f"  mode {info['width']}x{info['height']}: {len(regs)} writes, "
+              f"FLL {info['fll']} LLP {info['llp']}, pixel rate {info['pixel_rate']}, "
+              f"link {info['link_freq']} Hz on 4 lanes, "
+              f"{info['fps']:.1f} fps, binning {info['binning']}")
+    if not args.list:
+        write_fw(out, init, modes, IMX363_CHIP_ID, bayer=IMX363_BAYER)
+        print(f"wrote {out}: install as {FW_DIR}/imx363-main.bin")
+
+
 # Pixel 7a, CP2A.260605.012. Only the two binned RAW10 modes tested on
 # hardware. The front and ultrawide use the same IMX712 settings on lynx.
 # width, height, CSI mode, binning pattern, LLP, FLL, exposure, gain,
@@ -2109,6 +2194,7 @@ SENSORS = {
     "s5kgn8": ("s5kgn8-main.bin", lambda h, a, o: run_samsung(h, a, o, "s5kgn8")),
     "s5kgnk": ("s5kgnk-main.bin", lambda h, a, o: run_samsung(h, a, o, "s5kgnk")),
 
+    "imx363": ("imx363-main.bin", run_imx363),
     "imx712": ("imx712-uw.bin", run_imx712),
     "lynx-imx712": ("lynx-imx712.bin", run_lynx),
     "lynx-imx787": ("lynx-imx787.bin", run_lynx),
@@ -2130,7 +2216,7 @@ def main():
     ap.add_argument("--sensor", choices=(*SENSORS, "all", "none"), default="all",
                     help="imx386 (ultrawide), s5kgn1 (main), s5k3j1 (front), "
                     "s5kgm5 (telephoto) or all (default: those four, the Pixel 7 "
-                    "Pro); imx712 and s5kgn8 are the Pixel 9a ultrawide and "
+                    "Pro); imx363 is the Pixel 6a main camera; imx712 and s5kgn8 are the Pixel 9a ultrawide and "
                     "main cameras; lynx-imx712 and lynx-imx787 are the Pixel 7a "
                     "front/ultrawide and main cameras; imx858-uw, imx858-front "
                     "and imx858-tele are for Pixel 9 Pro XL, and s5kgnk is its "
