@@ -701,7 +701,7 @@ test("recent apps and the call card cover it while mapped (the drawer stays mapp
   // One per screen, counted.
   open = M.layersAfter(M.layersAfter({}, "openlayer", "omamobile-call"), "openlayer", "omamobile-call")
   assert.deepStrictEqual(M.layersAfter(open, "closelayer", "omamobile-call"), { "omamobile-call": 1 })
-  assert.deepStrictEqual(M.COVERING_LAYERS, ["omamobile-switcher", "omamobile-call"])
+  assert.deepStrictEqual(M.COVERING_LAYERS, ["omamobile-switcher", "omamobile-call", "omamobile-alarm"])
 })
 
 test("a job that waited while hidden runs when shown only if overdue", () => {
