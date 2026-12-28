@@ -115,7 +115,7 @@ Unit: YT-X705F (EEA), 4 GB RAM, stock build `YT-X705F_S001137_220721_ROW`.
   `a530_pfp.fw` and `a506_zap.*`.
 - Wi-Fi: wcn36xx starts with `wcnss.*` from the modem partition and the NV file from
   persist (the copy in vendor is only a link). A scan sees 2.4 and 5 GHz networks.
-  Connecting is untested.
+  Connecting to a network works in the full system.
 - Battery: the port's `adc-battery` node binds to `generic-adc-battery`. The voltage is
   plausible, the percentage is not (11-14 % where Android said 58 %).
 - Charging does not work: with 5 V on USB the battery voltage falls slowly. The status
@@ -126,4 +126,11 @@ Unit: YT-X705F (EEA), 4 GB RAM, stock build `YT-X705F_S001137_220721_ROW`.
   animations, without GPU errors. Omamobile's own Hyprland and Mesa versions are untested.
 - Landscape on the kickstand: monitor `transform, 3` with `input:touchdevice:transform = 1`.
   Checked by eye and by tapping: the picture is upright and touch matches it.
+- The full Omamobile 0.1.0 image runs with its root disk served over USB (NBD), kernel
+  7.1.3: desktop, touch and Wi-Fi work. The internal storage stays read-only.
+- ufw needs these kernel modules, all in `kernel/configs/omamobile.config` but not in the
+  7.1.3 port's config: `IP6_NF_MATCH_RT` and `NETFILTER_XT_MATCH_{LIMIT,HL,STATE,OWNER,RECENT}`.
+  Without them the first-boot step "services and firewall" fails, the SSH rule is never
+  saved and incoming connections stay blocked. With them ufw stops and starts cleanly
+  and SSH works on `usb0`.
 - Not tested yet: Bluetooth, audio, sensors, system suspend.
