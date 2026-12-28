@@ -822,7 +822,7 @@ hp=$t/portals; mkdir -p "$hp/.config/hypr" "$hp/.config/xdg-desktop-portal"; cp 
 up=$hp/.config/xdg-desktop-portal/hyprland-portals.conf
 printf '[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n' >"$up"
 RUN_HOME=$hp run; RUN_HOME=$hp run
-grep -qx 'org.freedesktop.impl.portal.FileChooser=gnome;gtk' "$up" || fail "the user's portals file gets the phone's file chooser"
+grep -qx 'org.freedesktop.impl.portal.FileChooser=omafiles;gnome;gtk' "$up" || fail "the user's portals file gets the phone's file chooser"
 grep -qx 'org.freedesktop.impl.portal.Access=omamobile;gtk' "$up" || fail "the user's portals file gets the phone's permission sheet"
 grep -qx 'org.freedesktop.impl.portal.AppChooser=gnome;gtk' "$up" || fail "the user's portals file gets the phone's Open With"
 grep -qx 'org.freedesktop.impl.portal.Secret=gnome-keyring' "$up" || fail "Omarchy's Secret line stays"
