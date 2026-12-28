@@ -417,7 +417,7 @@ case $DEVICE_OPT in
     # (bluejay_evt.reg is the retail revisions'). In CP4A.261205.008.B2 the
     # _ROW, _EU and unsuffixed NVRAM and CLM are the same bytes.
     # The speaker amplifiers' protection firmware is as on raven; the haptics
-    # files (CS40L26, unlike raven's) aren't staged yet.
+    # chip is a CS40L26, unlike raven's.
     BOARD="google,gs101-bluejay"
     DEVICE="bluejay"
     MAP=(
@@ -429,6 +429,8 @@ case $DEVICE_OPT in
       "firmware/cs35l41-dsp1-spk-prot.wmfw|cirrus/cs35l41-dsp1-spk-prot-$DEVICE.wmfw"
       "firmware/cs35l41-dsp1-spk-prot.bin|cirrus/cs35l41-dsp1-spk-prot-$DEVICE-top.bin"
       "firmware/R-cs35l41-dsp1-spk-prot.bin|cirrus/cs35l41-dsp1-spk-prot-$DEVICE-bottom.bin"
+      "firmware/cs40l26.wmfw|cs40l26.wmfw"
+      "firmware/cs40l26.bin|cs40l26.bin"
     ) ;;
   tegu)
     # Pixel 9a: Wi-Fi (BCM4383 A3, with the TX capability blob brcmfmac
