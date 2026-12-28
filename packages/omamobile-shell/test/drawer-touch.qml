@@ -211,6 +211,87 @@ Item {
       tryCompare(harness, "launched", ["app00"])
     }
 
+    // The home screen's side of a carried app.
+    QtObject {
+      id: homeStub
+      property bool takes: true
+      property var hovers: []
+      property var drops: []
+      function takesApps() { return takes }
+      function hoverApp(x, y) { hovers = hovers.concat([[x, y]]) }
+      function dropApp(id, x, y) { drops = drops.concat([[id, x, y]]) }
+    }
+
+    function liftFirstApp(t) {
+      harness.homeScreen = homeStub
+      homeStub.hovers = []
+      homeStub.drops = []
+      harness.added = []
+      openSettled()
+      harness.ticks = 0
+      var cell = findChild(harness, "app-app05")
+      var p = cell.mapToItem(view, cell.width / 2, cell.height / 2)
+      t.press(0, view, p.x, p.y).commit()
+      tryCompare(harness, "ticks", 1, 5000, "a hold ticks")
+      return p
+    }
+
+    function test_a_held_app_is_carried_to_the_home_screen() {
+      homeStub.takes = true
+      var t = touchEvent(view)
+      var p = liftFirstApp(t)
+      var icon = findChild(harness, "carriedApp")
+      verify(icon.visible, "lifted")
+      verify(harness.opened, "the drawer stays until the finger moves")
+      t.move(0, view, p.x, p.y + 30).commit()
+      tryCompare(harness, "opened", false, 3000, "then it closes")
+      tryCompare(harness, "progress", 0, 3000)
+      harness.apps = harness.apps.slice()
+      t.move(0, view, 200, 500).commit()
+      tryVerify(function() { return Math.round(icon.x + icon.width / 2) === 200 }, 3000, "the icon is under the finger")
+      compare(Math.round(icon.y + icon.height / 2), 500)
+      compare(homeStub.hovers[homeStub.hovers.length - 1], [200, 500])
+      t.release(0, view, 200, 500).commit()
+      tryCompare(homeStub, "drops", [["app05", 200, 500]])
+      verify(!icon.visible)
+      compare(harness.added, [])
+      compare(harness.launched, [])
+    }
+
+    function test_a_held_app_let_go_in_place_is_added() {
+      homeStub.takes = true
+      var t = touchEvent(view)
+      var p = liftFirstApp(t)
+      t.release(0, view, p.x, p.y).commit()
+      tryCompare(harness, "added", ["app05"])
+      compare(homeStub.drops, [])
+      compare(harness.launched, [], "and doesn't launch")
+    }
+
+    function test_a_held_app_is_only_added_when_home_cannot_take_it() {
+      homeStub.takes = false
+      var t = touchEvent(view)
+      var p = liftFirstApp(t)
+      compare(harness.added, ["app05"])
+      t.move(0, view, p.x, p.y + 60).commit()
+      t.release(0, view, p.x, p.y + 60).commit()
+      compare(homeStub.drops, [])
+      compare(harness.added, ["app05"], "once")
+    }
+
+    function test_the_home_swipe_ticks_once_where_it_would_open() {
+      harness.ticks = 0
+      verify(harness.gestureBegin())
+      harness.gestureMove(20)
+      compare(harness.ticks, 0)
+      harness.gestureMove(harness.travel * 0.3)
+      harness.gestureMove(harness.travel * 0.2)
+      harness.gestureMove(harness.travel * 0.4)
+      compare(harness.ticks, 1)
+      harness.gestureEnd(0)
+      compare(harness.ticks, 1)
+    }
+
     function test_home_swipe_opens_from_under_the_finger() {
       verify(harness.gestureBegin(), "a closed drawer takes the swipe")
       harness.gestureMove(300)

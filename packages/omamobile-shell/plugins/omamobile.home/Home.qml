@@ -643,6 +643,8 @@ Item {
     source: Qt.resolvedUrl("../omamobile.launcher/DrawerLinkClient.qml")
   }
   readonly property var drawer: drawerLink.item ? drawerLink.item.drawer : null
+  // And the drawer reaches the home screen, to carry an app over to it.
+  onDrawerChanged: if (drawer && "homeScreen" in drawer) drawer.homeScreen = root
   // Quick settings, for the swipe down, the same way.
   Loader {
     id: shadeLink
@@ -1014,6 +1016,91 @@ Item {
     sawTouch()
     setEditing(true)
     return "editing"
+  }
+
+  // ---------------------------------------------------------------- carrying
+
+  // One haptic tick: feedbackd's button-pressed, so the feedback profile
+  // decides.
+  function tick() {
+    Quickshell.execDetached(["sh", "-c", "command -v fbcli >/dev/null 2>&1 && exec fbcli -E button-pressed"])
+  }
+
+  // A long press lifts the item under it and carries it (LongPressEdit.qml;
+  // points are the window's). Dropped somewhere, edit mode ends again; let
+  // go where it was, edit mode stays, to remove, resize or add.
+  property Item carriedCell: null
+
+  function itemAt(x, y) {
+    var page = pager ? pager.itemAtIndex(currentPage) : null
+    return page ? page.cellAt(x, y) : null
+  }
+
+  function lift(cell, x, y) {
+    carriedCell = cell
+    cell.lifted = true
+    cell.hold(x, y)
+  }
+
+  function carryTo(x, y) { if (carriedCell) carriedCell.dragTo(x, y) }
+
+  function letGo() {
+    var cell = carriedCell
+    carriedCell = null
+    if (!cell) return
+    cell.lifted = false
+    if (cell.drop()) setEditing(false)
+  }
+
+  // An app carried over from the drawer (Launcher.qml's liftApp): where it
+  // would land shows under it, and held at a side it turns the page.
+  property Item hoverPage: null
+  property point hoverAt: Qt.point(0, 0)
+  readonly property int hoverSide: !hoverPage ? 0 : hoverAt.x < 28 ? -1 : hoverAt.x > surface.width - 28 ? 1 : 0
+
+  function takesApps() { return loaded && !landscape && !appOnScreen && sheet === "" }
+
+  function hoverCell(page) {
+    var p = page.mapFromItem(null, hoverAt.x, hoverAt.y)
+    return HomeModel.cellForPoint(p.x - page.cellW / 2, p.y - page.cellH / 2, page.cellW, page.cellH, 1, 1, layout.grid)
+  }
+
+  function hoverApp(x, y) {
+    hoverAt = Qt.point(x, y)
+    var page = pager ? pager.itemAtIndex(currentPage) : null
+    if (hoverPage && hoverPage !== page) hoverPage.preview = null
+    hoverPage = page
+    if (!page) return
+    var at = hoverCell(page)
+    var spot = HomeModel.dropSpot(layout, currentPage, at.x, at.y)
+    page.preview = spot ? { x: spot.x, y: spot.y, w: 1, h: 1 } : null
+  }
+
+  function dropApp(appId, x, y) {
+    hoverApp(x, y)
+    var page = hoverPage
+    hoverPage = null
+    if (!page) return addAppHere(appId)
+    page.preview = null
+    hoverAt = Qt.point(x, y)
+    var at = hoverCell(page)
+    var next = HomeModel.addAppAt(layout, currentPage, appId, at.x, at.y)
+    if (!next || !next.placed) { flash("No room on that page"); return "full" }
+    commit(next)
+    return next.placed.id
+  }
+
+  Timer {
+    interval: 700
+    repeat: true
+    running: root.hoverSide !== 0
+    onTriggered: {
+      var to = root.currentPage + root.hoverSide
+      if (to < 0 || to >= root.layout.pages.length) return
+      root.goToPage(to, true)
+      root.tick()
+      root.hoverApp(root.hoverAt.x, root.hoverAt.y)
+    }
   }
 
   // Through omamobile-launch, as the drawer does: the app starts the way
@@ -1486,6 +1573,15 @@ Item {
     // Where a dragged item would land, in cells (null: not dragging).
     property var preview: null
 
+    // The item at a point of the window, if any.
+    function cellAt(x, y) {
+      for (var i = 0; i < cells.count; i++) {
+        var cell = cells.itemAt(i)
+        if (cell && cell.contains(cell.mapFromItem(null, x, y))) return cell
+      }
+      return null
+    }
+
     // Empty space in edit mode: a tap leaves it, a swipe changes page.
     Item {
       anchors.fill: parent
@@ -1540,6 +1636,7 @@ Item {
     // one built every tile and widget again, the icons loading anew.
     readonly property string cellKeys: HomeModel.cellKeys(items)
     Repeater {
+      id: cells
       model: page.cellKeys === "" ? [] : page.cellKeys.split("\n")
       delegate: Cell { owner: page }
     }
@@ -1566,6 +1663,8 @@ Item {
     property real dragX: 0
     property real dragY: 0
     property bool dragging: false
+    // Lifted by a long press, and not let go yet.
+    property bool lifted: false
     property real growX: 0
     property real growY: 0
     property bool resizing: false
@@ -1578,7 +1677,41 @@ Item {
     y: modelData.y * owner.cellH + dragY
     width: Math.max(limits.minW * owner.cellW, Math.min(limits.maxW * owner.cellW, modelData.w * owner.cellW + growX))
     height: Math.max(limits.minH * owner.cellH, Math.min(limits.maxH * owner.cellH, modelData.h * owner.cellH + growY))
-    z: dragging || resizing ? 20 : 1
+    z: lifted || dragging || resizing ? 20 : 1
+    scale: lifted || dragging ? 1.08 : 1
+    Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+
+    // Carried by a finger (points are the window's). The item stays under
+    // the finger by the same part of itself, also when the cells change size
+    // as edit mode begins.
+    property point pressAt: Qt.point(0, 0)
+    property point grip: Qt.point(0.5, 0.5)
+    function hold(px, py) {
+      pressAt = Qt.point(px, py)
+      var p = cell.mapFromItem(null, px, py)
+      grip = Qt.point(Math.max(0, Math.min(1, p.x / width)), Math.max(0, Math.min(1, p.y / height)))
+    }
+    function dragTo(px, py) {
+      if (!dragging && Math.abs(px - pressAt.x) + Math.abs(py - pressAt.y) < 10) return
+      var p = owner.mapFromItem(null, px, py)
+      dragging = true
+      dragX = p.x - grip.x * width - modelData.x * owner.cellW
+      dragY = p.y - grip.y * height - modelData.y * owner.cellH
+      owner.preview = target()
+    }
+    function dragStop() {
+      dragging = false
+      dragX = 0; dragY = 0
+      owner.preview = null
+    }
+    // Where it is now; false when it never moved.
+    function drop() {
+      if (!dragging) return false
+      var t = target()
+      dragStop()
+      root.moveItem(modelData.id, t.page, t.x, t.y)
+      return true
+    }
 
     // The widget's card. Plain and opaque enough to read on any wallpaper;
     // no blur or shadow, to keep the 120 Hz panel smooth. Its corners are
@@ -1650,31 +1783,10 @@ Item {
       anchors.fill: parent
       enabled: root.editing
       preventStealing: true
-      property point start
-      onPressed: function(mouse) {
-        start = mapToItem(cell.owner, mouse.x, mouse.y)
-      }
-      onPositionChanged: function(mouse) {
-        var p = mapToItem(cell.owner, mouse.x, mouse.y)
-        var dx = p.x - start.x, dy = p.y - start.y
-        if (!cell.dragging && Math.abs(dx) + Math.abs(dy) < 10) return
-        cell.dragging = true
-        cell.dragX = dx
-        cell.dragY = dy
-        cell.owner.preview = cell.target()
-      }
-      onReleased: {
-        if (cell.dragging) {
-          var t = cell.target()
-          cell.owner.preview = null
-          cell.dragging = false
-          cell.dragX = 0; cell.dragY = 0
-          root.moveItem(cell.modelData.id, t.page, t.x, t.y)
-        } else if (cell.isWidget) {
-          root.openSettings(cell.modelData.id)
-        }
-      }
-      onCanceled: { cell.dragging = false; cell.dragX = 0; cell.dragY = 0; cell.owner.preview = null }
+      onPressed: function(mouse) { var p = mapToItem(null, mouse.x, mouse.y); cell.hold(p.x, p.y) }
+      onPositionChanged: function(mouse) { var p = mapToItem(null, mouse.x, mouse.y); cell.dragTo(p.x, p.y) }
+      onReleased: if (!cell.drop() && cell.isWidget) root.openSettings(cell.modelData.id)
+      onCanceled: cell.dragStop()
     }
 
     // Where the dragged item lands: { page, x, y, w, h }.
