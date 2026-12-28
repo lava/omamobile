@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Bring-up only: the ultrawide camera's power path and its Sony IMX386, up
+ * to the sensor's ID. Enables the S2MPG11's GPIOs and LDO15S (1.8 V I/O),
+ * the two supplies those GPIOs switch, the SLG51000 camera PMIC on PERIC0
+ * USI7, and USI3 as I2C with the sensor. No receiver: nothing here can
+ * stream, and the csis power domain stays off.
+ *
+ * Nothing switches at boot: gpio_s2mpg11, slg51000_regulator and imx386 are
+ * blacklisted (modprobe.d/omamobile-camera.conf), so the supplies wait for
+ * their GPIOs, the camera PMIC for its supply and the sensor for its own,
+ * until each module is loaded by hand, in that order.
+ */
+/dts-v1/;
+/plugin/;
+
+&s2mpg11_gpio {
+	status = "okay";
+};
+
+&s2mpg11_ldo15s {
+	status = "okay";
+};
+
+&pp3200_bb_cam {
+	status = "okay";
+};
+
+&pp1300_cam {
+	status = "okay";
+};
+
+&cam_pmic {
+	status = "okay";
+};
+
+&usi3 {
+	status = "okay";
+};
+
+&hsi2c_3 {
+	status = "okay";
+};
+
+&cam_uw {
+	status = "okay";
+};
