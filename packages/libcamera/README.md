@@ -73,6 +73,7 @@ in the table. See `device/cheetah/CAMERA-PLAN.md`, section 5.2.
 | `0056-libcamera-Add-the-Samsung-S5KGN8-sensor.patch` | The S5KGN8 (the Pixel 9a's main camera) sensor helper, with the black level measured on the phone (64 at 10 bits) and the code / 32 gain, its properties, and an uncalibrated tuning file without a colour matrix or autofocus |
 | `0057-ipa-simple-Autofocus-on-the-Pixel-9a-s-main-camera.patch` | Contrast autofocus on the S5KGN8, through the module's LC898129 lens driver, with the Pixel 7 Pro main camera's scan steps |
 | `0058-libcamera-Add-the-Sony-IMX355-sensor.patch` | The IMX355 (the Pixel 6a's front camera) sensor helper, with black level 64 at 10 bits and the kernel driver's 1024 / (1024 - code) gain, its properties, and a tuning file with the IMX386's stand-in colours |
+| `0059-libcamera-Add-the-Sony-IMX363-sensor.patch` | The IMX363 (the Pixel 6a's main camera) sensor helper, with black level 64 at 10 bits and Sony's 512 / (512 - code) gain, its properties, and a tuning file with the IMX355's stand-in colours and contrast autofocus through the module's LC898129 |
 | `libcamera-fix-python3.14-macro-redefinition.patch` | Arch's patch, unchanged (sha512 `8b54cbdf…`) |
 | `.SRCINFO` | `makepkg --printsrcinfo` output |
 
