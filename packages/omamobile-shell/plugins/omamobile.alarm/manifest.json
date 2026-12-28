@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omamobile.alarm",
+  "name": "Alarms",
+  "version": "0.1.0",
+  "author": "Omamobile",
+  "license": "MIT",
+  "description": "A ringing alarm or timer over everything, the lock screen included, from omalarm's service.",
+  "kinds": ["panel"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Alarm.qml"
+  }
+}

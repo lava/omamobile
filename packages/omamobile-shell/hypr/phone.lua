@@ -176,6 +176,10 @@ hl.layer_rule({ match = { namespace = "^osk$" }, above_lock = 2 })
 -- reachable while it's locked. The card offers call actions only.
 hl.layer_rule({ match = { namespace = "^omamobile-call(-top)?$" }, above_lock = 2 })
 
+-- A ringing alarm (omamobile.alarm) above the lock too, taking touches (2):
+-- the card snoozes and dismisses, and offers nothing else.
+hl.layer_rule({ match = { namespace = "^omamobile-alarm$" }, above_lock = 2 })
+
 -- The on-screen keyboard's own keys (squeekboard/keyboards/: the action row
 -- Mic, Paste, Emoji and Hide, and the globe). squeekboard can't run a command, so
 -- each key sends an XF86 keysym and these binds act on it. squeekboard puts

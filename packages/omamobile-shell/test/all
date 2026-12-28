@@ -1286,6 +1286,10 @@ grep -c 'namespace = "\^omamobile-call(-top)?\$" }, above_lock = 2' hypr/phone.l
 if grep -nE 'Dial|execDetached\(\["(sh|bash)' plugins/omamobile.call/*.qml plugins/omamobile.call/*.js | grep -v '^.*://' | grep -c . >/dev/null; then
   fail "the call card never dials or runs a shell"
 fi
+python3 -c 'import json; assert {"id": "omamobile.alarm"} in json.load(open("profile/shell.json"))["plugins"]' \
+  || fail "the profile turns alarms on"
+grep -c 'add_plugin omamobile.alarm' bin/omamobile-setup-user >/dev/null || fail "existing users get alarms"
+grep -c 'namespace = "\^omamobile-alarm\$" }, above_lock = 2' hypr/phone.lua >/dev/null || fail "the alarm card works over the lock"
 if [[ -n ${OMAMOBILE_CALL_RENDER:-} ]]; then
   bash test/call-render "$OMAMOBILE_CALL_RENDER" >/dev/null || fail "call card render"
 fi
