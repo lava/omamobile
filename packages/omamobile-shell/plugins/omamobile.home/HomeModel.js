@@ -591,6 +591,27 @@ function addApp(layout, pageIndex, appId) {
   return out
 }
 
+// Where an app dropped on cell (x, y) of page `pageIndex` lands: there, or
+// the nearest free cell; null when the page is full.
+function dropSpot(layout, pageIndex, x, y) {
+  var page = layout.pages[pageIndex]
+  return page ? nearestFreeSpot(page.items, layout.grid, x, y, 1, 1, null) : null
+}
+
+// An app dropped there (carried over from the drawer). result.placed is null
+// when the page is full.
+function addAppAt(layout, pageIndex, appId, x, y) {
+  var app = normalizeAppId(appId)
+  if (!app) return null
+  var out = copy(layout)
+  var spot = dropSpot(out, pageIndex, x, y)
+  if (!spot) { out.placed = null; return out }
+  var id = takeId(out, "a")
+  out.pages[pageIndex].items.push({ id: id, kind: "app", app: app, x: spot.x, y: spot.y, w: 1, h: 1 })
+  out.placed = { page: pageIndex, x: spot.x, y: spot.y, id: id }
+  return out
+}
+
 // Every placed copy of a widget type, from every page (a removed user widget).
 function removeWidgetType(layout, type) {
   var out = copy(layout)
@@ -1156,6 +1177,7 @@ if (typeof module !== "undefined") {
     BACK_FURNITURE: BACK_FURNITURE, overAfter: overAfter, homeTakesBack: homeTakesBack,
     PAGE_FLING: PAGE_FLING, PAGE_FLING_MIN: PAGE_FLING_MIN, pageAfterSwipe: pageAfterSwipe, settleMs: settleMs,
     addSample: addSample, speedOf: speedOf, drawerSwipeAllowed: drawerSwipeAllowed, drawerFallbackOpens: drawerFallbackOpens,
+    dropSpot: dropSpot, addAppAt: addAppAt,
     PULL_DOWN_PX: PULL_DOWN_PX, pullDownOpens: pullDownOpens,
     LAUNCH: LAUNCH, appLaunchArgv: appLaunchArgv, commandLaunchArgv: commandLaunchArgv, urlLaunchArgv: urlLaunchArgv,
     VERSION: VERSION, GRID: GRID, LIMITS: LIMITS, REGISTRY: REGISTRY, DEFAULT_APPS: DEFAULT_APPS,

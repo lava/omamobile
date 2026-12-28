@@ -91,7 +91,10 @@ Item {
   readonly property string agentIcon: ""
   property var launched: []
   function launchApp(entry) { launched = launched.concat([entry.id]); dismiss() }
-  function addToHome(entry) { }
+  property var added: []
+  function addToHome(entry) { added = added.concat([entry.id]); dismiss() }
+  property int ticks: 0
+  function tick() { ticks++ }
   function askAgent(prompt) { }
   function activate() { }
   function refreshApps() { }

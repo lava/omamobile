@@ -704,6 +704,20 @@ test("recent apps and the call card cover it while mapped (the drawer stays mapp
   assert.deepStrictEqual(M.COVERING_LAYERS, ["omamobile-switcher", "omamobile-call", "omamobile-alarm"])
 })
 
+test("an app dropped from the drawer lands on its cell or the nearest free one", () => {
+  const empty = M.emptyLayout({ columns: 4, rows: 6 })
+  const one = M.addAppAt(empty, 0, "foot.desktop", 2, 3)
+  assert.deepStrictEqual([one.placed.page, one.placed.x, one.placed.y], [0, 2, 3])
+  assert.strictEqual(M.findItem(one, one.placed.id).item.app, M.addApp(empty, 0, "foot.desktop").pages[0].items[0].app)
+  const two = M.addAppAt(one, 0, "chromium", 2, 3)
+  assert.strictEqual(Math.abs(two.placed.x - 2) + Math.abs(two.placed.y - 3), 1)
+  let full = empty
+  for (let i = 0; i < 24; i++) full = M.addAppAt(full, 0, "app" + i, 0, 0)
+  assert.strictEqual(M.dropSpot(full, 0, 1, 1), null)
+  assert.strictEqual(M.addAppAt(full, 0, "one-more", 1, 1).placed, null)
+  assert.strictEqual(M.addAppAt(empty, 7, "foot", 0, 0).placed, null)
+})
+
 test("a job that waited while hidden runs when shown only if overdue", () => {
   assert.strictEqual(M.overdue(0, 900000, 5000), true)
   assert.strictEqual(M.overdue(1000, 900000, 600000), false)

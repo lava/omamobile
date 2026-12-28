@@ -29,6 +29,13 @@ Item {
     function flash(text) { }
     function sawTouch() { touches++ }
     function requestEdit() { editRequests++; editing = true; return "editing" }
+    property var carry: []
+    property int ticks: 0
+    function tick() { ticks++ }
+    function itemAt(x, y) { return y < 130 ? pager : null }
+    function lift(item, x, y) { carry = [["lift", x, y]] }
+    function carryTo(x, y) { carry = carry.concat([["to", x, y]]) }
+    function letGo() { carry = carry.concat([["drop"]]) }
   }
 
   // The launcher's side: DrawerLinkClient.qml loaded from the launcher's
@@ -212,6 +219,24 @@ Item {
       tryCompare(homeStub, "editRequests", 1, 5000, "a hold still asks for edit mode")
       t.release(0, view, empty.x, empty.y).commit()
       compare(fakeDrawer.begins, 0, "neither is a drawer swipe")
+    }
+
+    function test_a_hold_carries_what_it_landed_on() {
+      homeStub.carry = []
+      homeStub.ticks = 0
+      var t = touchEvent(view)
+      t.press(0, view, tile.x, tile.y).commit()
+      tryCompare(homeStub, "editRequests", 1, 5000)
+      compare(homeStub.ticks, 1, "a tick as the hold takes")
+      t.move(0, view, tile.x + 60, tile.y + 80).commit()
+      t.move(0, view, tile.x + 120, tile.y + 200).commit()
+      t.release(0, view, tile.x + 120, tile.y + 200).commit()
+      compare(homeStub.carry[0], ["lift", tile.x, tile.y])
+      verify(homeStub.carry.some(function(c) { return c[0] === "to" && c[1] === tile.x + 120 && c[2] === tile.y + 200 }), JSON.stringify(homeStub.carry))
+      compare(homeStub.carry[homeStub.carry.length - 1], ["drop"])
+      compare(homeStub.carry.filter(function(c) { return c[0] === "drop" }).length, 1)
+      compare(homeStub.launched, [])
+      compare(fakeDrawer.begins, 0, "carrying up is no drawer swipe")
     }
 
     function test_tap_with_small_upward_drift_launches_tile() {

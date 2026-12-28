@@ -188,7 +188,7 @@ Item {
       t.release(0, strip, x, y - 72).commit()
       wait(30)
       compare(voiceCalls("start"), 0, "moved past the threshold first: no voice, " + JSON.stringify(Quickshell.executed))
-      compare(ticks(), 1, "only the swipe's own tick")
+      compare(ticks(), 2, "one as the swipe takes, one as recent apps open; none from the hold")
     }
 
     function test_a_tap_and_a_double_tap_never_open_voice() {
@@ -486,7 +486,7 @@ Item {
       swipeUp(strip, 60, strip.height / 2)
       compare(page.closed, 0)
       compare(keyboardCalls("hideKeyboard"), 1, "only the keyboard goes")
-      compare(Quickshell.executed.length, 1, JSON.stringify(Quickshell.executed))
+      compare(Quickshell.executed.length - ticks(), 1, JSON.stringify(Quickshell.executed))
     }
 
     function test_a_tap_on_the_page_strip_closes_nothing() {

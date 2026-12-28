@@ -311,7 +311,8 @@ i = src.index('WlrLayershell.namespace: "omamobile-launcher"')
 w = src[src.rindex("PanelWindow {", 0, i):i]
 assert "\n    visible: !root.softwareRender || needed\n" in w, w
 PY2
-grep -cE '^\s*scale:' plugins/omamobile.home/Home.qml >/dev/null && fail "the home screen doesn't scale under the drawer"
+# (a lifted item does, a little)
+grep -E '^\s*scale:' plugins/omamobile.home/Home.qml | grep -v 'scale: lifted' | grep -c . >/dev/null && fail "the home screen doesn't scale under the drawer"
 grep -c 'objectName: "collapse"' "$l" >/dev/null && fail "the drawer's chevron is gone"
 grep -c 'Component.onCompleted: DrawerLink.publish(root)' "$l" >/dev/null || fail "the drawer publishes itself for the home screen's swipe"
 grep -c 'source: Qt.resolvedUrl("../omamobile.launcher/DrawerLinkClient.qml")' plugins/omamobile.home/Home.qml >/dev/null || fail "the home screen reaches the drawer through the launcher's DrawerLinkClient.qml"

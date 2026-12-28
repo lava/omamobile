@@ -407,17 +407,21 @@ Item {
   // has gone up (px), end with its speed (px/s, negative up). The drawer
   // decides there whether it opens (LauncherModel.drawerEndsOpen: a fling,
   // or a quarter of the way) and then opens through the host, as a tap does.
+  property bool gestureTicked: false
   function gestureBegin() {
     if (opened) return false
     settle.stop()
     pulling = false
     homeSwipe = true
+    gestureTicked = false
     return true
   }
 
   function gestureMove(px) {
     if (!homeSwipe) return
     progress = Math.max(0, Math.min(1, (Number(px) || 0) / travel))
+    // One tick where letting go would open it, as the back swipe has.
+    if (!gestureTicked && LauncherModel.drawerEndsOpen(progress, 0, false)) { gestureTicked = true; tick() }
   }
 
   function gestureEnd(speed) {
@@ -428,10 +432,59 @@ Item {
       settleTo(false, v)
       return false
     }
+    // A flick opens it before it came that far.
+    if (!gestureTicked) { gestureTicked = true; tick() }
     gestureSpeed = v
     if (shell && typeof shell.summon === "function") shell.summon(pluginId, JSON.stringify({ gesture: true }))
     else open(JSON.stringify({ gesture: true }))
     return true
+  }
+
+  // ---------------------------------------------------------------- an app carried to the home screen
+
+  // A hold on an app lifts it, with a tick, and the finger carries it: once
+  // it moves, the drawer closes and the home screen shows where the app
+  // would land (Home.qml's hoverApp and dropApp; the home screen puts itself
+  // here through DrawerLink.js). The touch stays this window's to its end,
+  // so the icon is drawn here, over both. Let go without moving, the app
+  // goes to the first free place, as a hold always did; and when the home
+  // screen can't take one (an app is on the screen, the phone lies on its
+  // side) that is all a hold does.
+  property var homeScreen: null
+  property var carried: null
+  property bool carryMoved: false
+  property point carryAt: Qt.point(0, 0)
+  property point carryFrom: Qt.point(0, 0)
+  readonly property int carrySlop: 12
+
+  function liftApp(entry) {
+    if (!entry || carried) return
+    tick()
+    var takes = false
+    try { takes = !!homeScreen && homeScreen.takesApps() === true } catch (e) { takes = false }
+    if (!takes || !carryPoint.active) { addToHome(entry); return }
+    carryAt = carryFrom = carryPoint.point.scenePosition
+    carryMoved = false
+    carried = entry
+  }
+
+  function carryTo(at) {
+    if (!carried) return
+    carryAt = at
+    if (!carryMoved) {
+      if (Math.abs(at.x - carryFrom.x) + Math.abs(at.y - carryFrom.y) < carrySlop) return
+      carryMoved = true
+      dismiss(0)
+    }
+    if (homeScreen) homeScreen.hoverApp(at.x, at.y)
+  }
+
+  function carryDone() {
+    var entry = carried
+    if (!entry) return
+    carried = null
+    if (!carryMoved) addToHome(entry)
+    else if (homeScreen) homeScreen.dropApp(String(entry.id), carryAt.x, carryAt.y)
   }
 
   Component.onCompleted: DrawerLink.publish(root)
@@ -635,7 +688,6 @@ Item {
     console.log("omamobile-home-indicator: pages", was)
     if (oskOpen) keyboardCall("hideKeyboard")
     if (was === "held") return true
-    tick()
     if (opened) dismiss(0)
     if (appOnScreen) goHome()
     return true
@@ -859,7 +911,7 @@ Item {
     // gesturePrepare), before the swipe moves it, so the first frames still
     // come before the slide. On GPU backends it stays mapped for the life of
     // the shell.
-    readonly property bool needed: root.opened || root.progress > 0 || root.fingerOnDrawer || root.warm || settle.running
+    readonly property bool needed: root.opened || root.progress > 0 || root.fingerOnDrawer || root.warm || settle.running || !!root.carried
     visible: !root.softwareRender || needed
     mask: Region { item: root.opened ? sheet : null }
     anchors { top: true; bottom: true; left: true; right: true }
@@ -894,6 +946,22 @@ Item {
         if (running) { since = root.clock(); return }
         if (root.fpsLog) console.log("omamobile-launcher: drawer", currentFrame, "frames in", Math.round(root.clock() - since), "ms")
       }
+    }
+
+    // The carried app, a little larger and under the finger.
+    Image {
+      objectName: "carriedApp"
+      z: 20
+      visible: !!root.carried
+      width: 72
+      height: 72
+      x: Math.round(root.carryAt.x - width / 2)
+      y: Math.round(root.carryAt.y - height / 2)
+      fillMode: Image.PreserveAspectFit
+      asynchronous: true
+      sourceSize.width: width * Screen.devicePixelRatio
+      sourceSize.height: height * Screen.devicePixelRatio
+      source: root.appLibrary && root.carried ? root.appLibrary.iconSource(root.carried.icon) : ""
     }
 
     Rectangle {
@@ -936,6 +1004,16 @@ Item {
         anchors.fill: parent
         z: 10
 
+        // The finger that carries an app. It only watches too, and stays
+        // with the touch when the cell under it is gone (closing the drawer
+        // clears the search, which rebuilds the grid).
+        PointHandler {
+          id: carryPoint
+          acceptedButtons: Qt.LeftButton
+          onPointChanged: if (active) root.carryTo(point.scenePosition)
+          onActiveChanged: if (!active) root.carryDone()
+        }
+
         PointHandler {
           id: pullPoint
           // This touch may become a pull, it started on the grid, and the dy
@@ -962,7 +1040,7 @@ Item {
             else root.dismiss(speed)
           }
           onPointChanged: {
-            if (!active || !candidate) return
+            if (!active || !candidate || root.carried) return
             var dx = point.scenePosition.x - point.scenePressPosition.x
             var dy = point.scenePosition.y - point.scenePressPosition.y
             if (!root.pulling) {
@@ -1050,7 +1128,7 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // Still while a finger pulls the drawer.
-        interactive: !root.pulling
+        interactive: !root.pulling && !root.carried
         // While searching, results stack up from the input so the best match
         // sits nearest the thumb; the full list reads top-down.
         verticalLayoutDirection: root.hasQuery ? GridView.BottomToTop : GridView.TopToBottom
@@ -1067,7 +1145,7 @@ Item {
           entry: modelData
           highlighted: index === 0 && root.hasQuery && !root.promptMode
           onTapped: root.launchApp(modelData)
-          onHeld: root.addToHome(modelData)
+          onHeld: root.liftApp(modelData)
         }
       }
 
@@ -1360,8 +1438,16 @@ Item {
       xAxis.enabled: false
       property real swipeY: 0
       property bool recents: false
+      // One tick as the swipe gets far enough to count, while the finger is
+      // still on the glass: at its release nobody felt it. None when all it
+      // finds is a page that has to stay.
+      property bool ticked: false
       onActiveTranslationChanged: {
         swipeY = activeTranslation.y
+        if (!ticked && swipeY < -24) {
+          ticked = true
+          if (!root.pageUp || root.pagesOpen > 0) root.tick()
+        }
         // Over the open drawer a swipe only closes it: recent apps from
         // there left the drawer half open over the next app.
         if (recents || root.opened) return
@@ -1378,7 +1464,7 @@ Item {
         }
       }
       onActiveChanged: {
-        if (active) { swipeY = 0; recents = false; return }
+        if (active) { swipeY = 0; recents = false; ticked = false; return }
         hold.stop()
         console.log("omamobile-home-indicator: swipe", Math.round(swipeY), recents ? "recents" : "", "(" + swipeArea.strip + ")")
         if (!recents && swipeY < -24 && root.closePages()) {
@@ -1386,19 +1472,14 @@ Item {
         } else if (!recents && swipeY < -24 && root.opened) {
           // Over the drawer (searching): the keyboard goes and the drawer
           // closes, back to the home screen.
-          root.tick()
           root.keyboardCall("hideKeyboard")
           root.dismiss(0)
         } else if (!recents && swipeY < -24 && !root.appOnScreen) {
           // On the home screen (the keyboard's strip, no app): the drawer
           // opens, as the dock's swipe does, and the keyboard goes.
-          root.tick()
           root.keyboardCall("hideKeyboard")
           root.expand()
-        } else if (!recents && swipeY < -24) {
-          root.tick()
-          root.goHome()
-        }
+        } else if (!recents && swipeY < -24) root.goHome()
       }
     }
 
