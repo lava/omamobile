@@ -10,14 +10,20 @@
 | Speakers and microphones | works, at a cautious volume |
 | Rear flash LED as a torch | works |
 | Battery | drains fast: about 410 mA with the screen off, no sleep yet |
-| Compass | doesn't start ([#348](https://github.com/omamobile/omamobile/issues/348)) |
-| Calls, mobile data, cameras | not tried |
+| Cameras (main, ultrawide, front) | run through libcamera, with Google's sensor data from your own factory image; early |
+| Compass | gives a heading with the kernel below |
+| Haptics | short ticks, through feedbackd |
+| Calls, mobile data | not tried |
 
 **Added to upstream here:**
 
 - Quick settings that follow the finger ([#1686](https://github.com/omamobile/omamobile/pull/1686)), and home screen swipes that work when slanted or very quick ([#1711](https://github.com/omamobile/omamobile/pull/1711))
 - Recent apps in last-used order with a smooth glide, by W4HO ([#1150](https://github.com/omamobile/omamobile/pull/1150), [#1152](https://github.com/omamobile/omamobile/pull/1152)), and short flicks between the cards
 - Icons that stay ([#1710](https://github.com/omamobile/omamobile/pull/1710)), and a wallpaper that isn't decoded again ([#1709](https://github.com/omamobile/omamobile/pull/1709)), when the phone turns
+- Back and a swipe up that close any open page, by Somnius ([#1550](https://github.com/omamobile/omamobile/pull/1550))
+- A battery widget that fits in landscape, no keyboard left open on the home screen, "Open With" and icon names that fit the phone, and a tick under the finger
+- Alarms over the lock screen and open and save dialogs, for the separate Clock and Files apps; both stay idle without them
+- A smaller image: no Obsidian, LibreOffice or website shortcuts (not built yet)
 - The Pixel 6a's package by PeterXMR ([#346](https://github.com/omamobile/omamobile/pull/346)), with firmware extraction, sound profile, power saving and temperature limits
 
 **Building it:**

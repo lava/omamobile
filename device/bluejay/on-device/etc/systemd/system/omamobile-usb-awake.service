@@ -1,0 +1,7 @@
+[Unit]
+Description=No automatic lock while a computer is on the USB port
+[Service]
+ExecStart=/usr/local/bin/omamobile-usb-awake
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

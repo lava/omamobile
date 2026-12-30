@@ -1,0 +1,12 @@
+#!/bin/bash
+# No automatic lock while a computer is on the USB port (not a charger):
+# Omarchy's stay-awake switch, on while connected and off again after.
+u=$(ls /home | head -1); sf=/home/$u/.local/state/omarchy/indicators/stay-awake; mine=/run/omamobile-usb-awake
+sw() { sudo -u "$u" env HOME=/home/$u XDG_RUNTIME_DIR=/run/user/$(id -u "$u") omarchy-toggle-idle "$1" >/dev/null 2>&1; }
+trap '[[ -e $mine ]] && { sw allow-idle; rm -f $mine; }; exit 0' TERM INT
+while :; do
+  c=; for f in /sys/class/udc/*/state; do [[ $(<"$f") == configured ]] && c=1; done
+  if [[ $c && ! -e $mine && ! -e $sf ]]; then sw stay-awake; touch $mine
+  elif [[ ! $c && -e $mine ]]; then sw allow-idle; rm -f $mine; fi
+  sleep 10 & wait $!
+done
