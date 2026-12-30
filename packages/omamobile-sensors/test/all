@@ -260,7 +260,7 @@ PY
     timeout 11 python3 lib/autorotate.py --session --dry-run 2> "$1/rot-camera.log" || true
     kill $p $w' _ "$tmp" || true
   grep -q "transform = 0" "$tmp/rot-camera.log" || { cat "$tmp/rot-camera.log" >&2; fail "autorotate runs with the camera in front"; }
-  held=$(grep -n "transform = [123]" "$tmp/rot-camera.log" | head -1)
+  held=$(grep -n "transform = [123]" "$tmp/rot-camera.log" | sed -n 1p)
   [[ -n $held ]] || { cat "$tmp/rot-camera.log" >&2; fail "the screen turns once the camera is gone"; }
   [[ $(grep -c "transform = 0" "$tmp/rot-camera.log") == 1 ]] || { cat "$tmp/rot-camera.log" >&2; fail "one portrait while the camera is in front"; }
   pass "the camera keeps the screen portrait"
