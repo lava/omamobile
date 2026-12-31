@@ -296,6 +296,49 @@ Item {
       compare(fakeDrawer.begins, 0)
     }
 
+    // A tile or a widget under the finger takes the press: the flick still
+    // turns the page, and is neither a tap nor a scroll.
+    function test_flicks_from_what_is_under_the_finger_data() {
+      return [{ tag: "tile", from: tile }, { tag: "scroller", from: scroller }]
+    }
+    function test_flicks_from_what_is_under_the_finger(data) {
+      swipeFinger(data.from, -80, 6, 4, 16, 0)
+      compare(pager.page, 1, "on")
+      tryCompare(pager, "contentX", pager.width, 3000)
+      swipeFinger(Qt.point(data.from.x + 100, data.from.y), 80, 6, 4, 16, 0)
+      compare(pager.page, 0, "and back")
+      tryCompare(pager, "contentX", 0, 3000)
+      swipeFinger(data.from, -80, 6, 4, 16, 250)
+      compare(pager.page, 0, "a finger that rests before it lifts turns nothing")
+      tryCompare(pager, "contentX", 0, 3000)
+      compare(homeStub.launched, [], "nothing launches")
+      compare(fakeDrawer.begins, 0)
+    }
+
+    // The first direction holds for the whole touch.
+    function test_a_stroke_up_that_curves_sideways_is_the_drawers_data() {
+      return [{ tag: "to the left", dx: -200 }, { tag: "to the right", dx: 200 }]
+    }
+    function test_a_stroke_up_that_curves_sideways_is_the_drawers(data) {
+      pager.goTo(1, false)
+      wait(20)
+      var t = touchEvent(view), x = 206, y = 360
+      t.press(0, view, x, y).commit()
+      for (var i = 1; i <= 8; i++) {
+        wait(16)
+        view.now += 16
+        if (i <= 3) y -= 30
+        else x += data.dx / 5
+        t.move(0, view, x, y).commit()
+      }
+      t.release(0, view, x, y).commit()
+      compare(fakeDrawer.begins, 1, "the drawer")
+      compare(pager.page, 1, "the page stays")
+      wait(300)
+      compare(pager.page, 1)
+      verify(Math.abs(pager.contentX - pager.pageX(1)) < 1, "and is in its place")
+    }
+
     function test_short_slow_drag_springs_back() {
       swipeFinger(Qt.point(300, 300), -90, 0, 6, 25, 200)
       compare(pager.page, 0, "a short slow drag lets go back on its page")
