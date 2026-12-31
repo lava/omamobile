@@ -266,6 +266,13 @@ PIN entry: turn the lock off in another phone before going further.
 - `SEND_SMS_MEM_STATUS` got error 1 right after registration and was accepted
   on the next start. Texts held for 100 minutes then came in, in parts, and a
   new one arrived 1 s after it was sent.
-- The internet bearer comes up; no traffic tried. The IMS bearer is refused
-  ("data call did not become active"), so there are no calls and no sending:
-  this RIL does both over IMS only.
+- The internet bearer comes up; no traffic tried.
+- **IMS registers for voice and SMS** (state 2, features 3) since the setup is
+  sent in stock's 638-byte form. In the 983-byte form this modem answers 2253
+  within 10 ms to every APN but the attach bearer's, an invented one too, so
+  the network is never asked. With match-all 0 the 638-byte form gets 2253
+  as well. Not the cause: the PDP type, the APN-type bitmap, an IMS data
+  profile (before or after attaching), the carrier manifest (`de_o2`,
+  status 1). Attaching on `ims` worked, and then refused the internet APN.
+  Raven's 2253 looks the same; not tried there. No call or outgoing text yet.
+- `omamobile-sitd --sim-pin-off` turned the PIN lock off with `AT+CLCK`.
