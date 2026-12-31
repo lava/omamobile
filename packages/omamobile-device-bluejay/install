@@ -49,6 +49,8 @@ install -Dm644 wireplumber/50-omamobile-cameras.conf \
   "$destination/usr/share/wireplumber/wireplumber.conf.d/50-omamobile-cameras.conf"
 install -Dm644 device.conf \
   "$destination/usr/share/omamobile/device.conf"
+# The screen off at the ear in calls (omamobile-shell's omamobile-call-proximity).
+install -Dm644 /dev/null "$destination/usr/share/omamobile/call-proximity"
 install -Dm644 etc/omamobile-mirrorlist \
   "$destination/etc/pacman.d/omamobile-mirrorlist"
 install -Dm644 vendor/environment.d/40-omamobile-rotation.conf \
