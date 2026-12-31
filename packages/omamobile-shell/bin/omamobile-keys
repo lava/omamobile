@@ -24,6 +24,7 @@
 #                       locked one, as on Android
 #   volume down alone   lowers the volume after a 0.15 s wait for power
 #   volume up           raises the volume
+#   (both: the call's volume during a call)
 #   power + volume up held together, when turned on in the voice settings
 #                       (~/.config/omamobile/voice.json powerVolumeUp, off by
 #                       default): push-to-talk through omamobile.voice until
@@ -71,6 +72,21 @@ camera_in_front() {
   win=$(hyprctl activewindow -j 2>/dev/null) || return 1
   [[ $win == *'"omacam"'* ]] || return 1
   jq -e '.class? == "omacam"' >/dev/null 2>&1 <<<"$win" && ! locked
+}
+
+# raise|lower: the call's volume while a call has audio, the media volume
+# otherwise. Call sound goes from the modem straight to the amplifiers, so
+# the media volume doesn't reach it (#1639). omamobile-call-audio keeps the
+# file while call audio runs.
+change_volume() {
+  local percent step=up
+  [[ $1 == raise ]] || step=down
+  if [[ -e ${XDG_RUNTIME_DIR:-/run/user/$UID}/omamobile-call-audio/active ]] &&
+    percent=$(omamobile-sit volume "$step" 2>/dev/null); then
+    omarchy-osd -i volume-high -p "$percent"
+  else
+    omarchy-audio-output-volume "$1"
+  fi
 }
 
 # Power + Volume Up push-to-talk (docs/VOICE-PLAN.md): only when the user
@@ -500,7 +516,7 @@ case "${1:-}" in
         # One photo per press: key repeat while held takes no more.
         ((press - previous < 700)) || omacam --remote shutter
       else
-        omarchy-audio-output-volume raise
+        change_volume raise
       fi
     fi
     ;;
@@ -519,12 +535,12 @@ case "${1:-}" in
       :
     # Key repeat while held (or a quick second press): lower right away.
     elif ((press - previous < 700)); then
-      omarchy-audio-output-volume lower
+      change_volume lower
     # A fresh press: give power a moment to join, then lower the volume.
     else
       (
         sleep "$volume_wait"
-        [[ -f $state/power ]] || in_chord || omarchy-audio-output-volume lower
+        [[ -f $state/power ]] || in_chord || change_volume lower
       ) >/dev/null 2>&1 &
     fi
     ;;

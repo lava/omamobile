@@ -43,6 +43,17 @@ qemu=
 echo foot >"$t/class"; echo false >"$t/locked"
 reset; keys volume-up; [[ $(cat "$log") == "volume raise" ]] || fail "volume up raises the volume"
 reset; keys volume-down; sleep 0.4; [[ $(cat "$log") == "volume lower" ]] || fail "volume down lowers the volume"
+# During a call with audio: the call's volume (#1639), the media volume again
+# when the phone service refuses.
+printf '#!/bin/bash\necho "sit $*" >>"%s"; [[ ! -e "%s" ]] || exit 1; echo 60\n' "$log" "$t/refuse" >"$t/bin/omamobile-sit"
+printf '#!/bin/bash\necho "osd $*" >>"%s"\n' "$log" >"$t/bin/omarchy-osd"
+chmod +x "$t/bin/omamobile-sit" "$t/bin/omarchy-osd"
+mkdir -p "$t/run/omamobile-call-audio"; touch "$t/run/omamobile-call-audio/active"
+reset; keys volume-up; [[ $(cat "$log") == $'sit volume up\nosd -i volume-high -p 60' ]] || fail "volume up in a call raises the call's volume"
+reset; keys volume-down; sleep 0.6; [[ $(cat "$log") == $'sit volume down\nosd -i volume-high -p 60' ]] || fail "volume down in a call lowers the call's volume"
+touch "$t/refuse"
+reset; keys volume-up; [[ $(cat "$log") == $'sit volume up\nvolume raise' ]] || fail "a refused call volume falls back to the media volume"
+rm -r "$t/run/omamobile-call-audio" "$t/refuse"
 
 echo omacam >"$t/class"
 reset; keys volume-up; [[ $(cat "$log") == "omacam --remote shutter" ]] || fail "volume up takes a photo in the camera"
