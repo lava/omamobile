@@ -71,6 +71,8 @@ STATES = {0: 'active', 1: 'held', 2: 'dialing', 3: 'ringing-out', 4: 'ringing-in
 RATS = {0: '', 1: 'GPRS', 2: 'EDGE', 3: 'UMTS', 9: 'HSDPA', 10: 'HSUPA', 11: 'HSPA',
         14: 'LTE', 15: 'HSPA+', 16: 'GSM', 20: 'LTE-CA', 21: 'NR', 22: 'NR'}
 SOCKET = paths.RUN / 'socket'
+# The modem's answer to the carrier manifest, when SIM PIN entry sent it.
+CARRIER_STATUS = paths.RUN / 'carrier-status.json'
 # The panel's power, which the shell drives (bl_power 4 = off, 0 = on).
 BACKLIGHT = Path(os.environ.get('OMAMOBILE_SIT_BACKLIGHT', '/sys/class/backlight'))
 # GET_RADIO_POWER / IND_RADIO_STATE_CHANGED (MODEM-SIT-RESEARCH 3.1):
@@ -340,6 +342,9 @@ class Service:
         self.manifest_setting = self.settings['network'].get('carrier_manifest', '').strip()
         self.manifest_sent = False
         self.carrier_status = None
+        if self.manifest_setting and CARRIER_STATUS.exists():
+            self.manifest_sent = True
+            self.carrier_status = tuple(json.loads(CARRIER_STATUS.read_text()))
         self.network_time = None
         # The payload of the latest IND_DATA_CALL_LIST_CHANGED (the modem's
         # own attach bearer shows up there); read by start-up, never logged raw.
@@ -1260,11 +1265,21 @@ def enter_sim_pin():
     import sim_pin
     if not sys.stdin.isatty():
         raise SystemExit('Type the PIN at a terminal: omamobile-sitd --sim-pin')
-    client = Sit(allow_pin=True)
+    setting = paths.config()['network'].get('carrier_manifest', '').strip()
+    client = Sit(allow_pin=True, allow_manifest=bool(setting))
     try:
         print('Card in the tray,', sim_pin.tries_left(client), 'PIN tries left. One try is sent.', flush=True)
         sim_pin.verify(client, getpass.getpass('SIM PIN: '))
         print('SIM unlocked', flush=True)
+        if setting:
+            print("Loading the carrier's profile, up to a minute...", flush=True)
+            result = carrier_manifest.answer(client, setting)
+            if result is None:
+                print('No carrier profile loaded: the modem did not ask, or did not report', flush=True)
+            else:
+                print('Carrier profile: status', result[0], 'cause', result[1], flush=True)
+                paths.run_dir()
+                CARRIER_STATUS.write_text(json.dumps(result))
     except (RuntimeError, ValueError, TimeoutError) as error:
         raise SystemExit(str(error)) from None
     finally:

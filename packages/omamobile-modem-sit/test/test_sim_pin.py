@@ -85,5 +85,45 @@ class SimPin(unittest.TestCase):
                     sit.check(ident, pin=True)
 
 
+class CarrierProfile(unittest.TestCase):
+    """After the unlock the modem asks once for a carrier manifest."""
+    ID = 'ab' * 20
+
+    def answer(self, *packets, seconds=.05):
+        import collections
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import carrier_manifest
+        queue, sent = collections.deque(packets), []
+
+        class Modem:
+            def next_indication(self, timeout):
+                return queue.popleft() if queue else None
+
+            def request(self, ident, payload, timeout, *, manifest_reply):
+                sent.append((ident, payload, manifest_reply))
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'manifests').mkdir()
+            (Path(directory) / 'manifests' / self.ID).touch()
+            with patch.object(carrier_manifest, 'HOST_DIRECTORY', Path(directory)):
+                return carrier_manifest.answer(Modem(), self.ID, seconds), sent, carrier_manifest
+
+    @staticmethod
+    def packet(ident, *values):
+        return struct.pack('<HHHH', 2, ident, 8 + 4 * len(values), 0) + struct.pack(f'<{len(values)}I', *values)
+
+    def test_one_answer_and_the_status(self):
+        ask = self.packet(0x4602)
+        result, sent, module = self.answer(ask, ask, self.packet(0x4601, 0, 7))
+        self.assertEqual(result, (0, 7))
+        self.assertEqual(sent, [(0x4600, module.request_payload(bytes.fromhex(self.ID)), True)])
+
+    def test_nothing_is_sent_unasked(self):
+        result, sent, _ = self.answer(self.packet(0x4601, 0, 0))
+        self.assertIsNone(result)
+        self.assertEqual(sent, [])
+
+
 if __name__ == '__main__':
     unittest.main()

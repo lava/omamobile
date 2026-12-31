@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import time
 
 DIRECTORY = '/vendor/firmware/carrierconfig'
 # The modem chroot's image on the host (omamobile-vendor-chroot's IMAGE).
@@ -56,6 +57,25 @@ def request_payload(ident):
     struct.pack_into('<I', payload, 0x110 - 12, len(ident))
     payload[0x114 - 12:0x114 - 12 + len(ident)] = ident
     return bytes(payload)
+
+
+def answer(client, setting, seconds=60):
+    """Answer the modem's one request for a manifest and return its (status,
+    cause), or None if it never asked or never reported. For SIM PIN entry:
+    the modem asks right after the unlock, before sitd runs."""
+    ident = manifest_id(setting)
+    sent, end = False, time.monotonic() + seconds
+    while time.monotonic() < end:
+        packet = client.next_indication(.25)
+        if not packet:
+            continue
+        kind = struct.unpack_from('<H', packet, 2)[0]
+        if kind == 0x4602 and not sent:
+            sent = True
+            client.request(0x4600, request_payload(ident), timeout=10, manifest_reply=True)
+        elif kind == 0x4601 and sent:
+            return status(packet)
+    return None
 
 
 def status(packet):
