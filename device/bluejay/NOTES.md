@@ -274,14 +274,31 @@ PIN entry: turn the lock off in another phone before going further.
   as well. Not the cause: the PDP type, the APN-type bitmap, an IMS data
   profile (before or after attaching), the carrier manifest (`de_o2`,
   status 1). Attaching on `ims` worked, and then refused the internet APN.
-  Raven's 2253 looks the same; not tried there. No outgoing call or text yet.
+  Raven's 2253 looks the same; not tried there.
 - An incoming call reached sitd ("Incoming call ringing") and went to the
   mailbox after a while; `omamobile-mmd` wasn't installed then, so no app
   showed it. It is now installed and enabled, and `omatel-agent` sees the
-  modem. Call audio is off (`[audio] card = none`).
+  modem.
 - Restarting sitd without a reboot (#1362): after a kill, IMS didn't register
   again (no indication), also after a radio off and on. AIMS_DEL_PDN_INFO
   (0x0d38) `01 02 00` before releasing the bearers, then the radio off and
   on: registered at the next start. Tried once; which of the two was needed
   isn't known.
+- **Call audio works on an incoming call** (2026-12-31): cheetah's route
+  unchanged (EP5 to TDM 0, EP4 from the microphones; stock's `voice-callP`,
+  `voice-callC` and `voice-handset` are the same here), both sides heard each
+  other. Speakerphone, volume keys and audio on an outgoing call: not tried.
+- Earpiece check (cheetah AOC-PLAN C9k), in part: E0, E2 and E3 passed (Top
+  657/6 through ASP, Bottom 0; `off` put every value back); E5's 1 kHz tone at
+  -30 dBFS was faint at arm's length, then played at the ear, with `aplay` on
+  EP6 instead of PipeWire's Voice Call profile. E4 and E6 to E8 not run; there
+  is no "Voice Call" UCM verb for the 6a.
+- An outgoing call rang and went active when the other side declined it:
+  most likely its mailbox answered (not confirmed, there was no audio yet).
+- `0049...` and `0177...` were refused: omatel passes a number on as typed, and
+  sitd took only `+...` and US numbers. #1262 (taken over here) lets 7 or more
+  digits through as typed. Separately, omatel 0.2.4 takes a phone with
+  `LANG=C.UTF-8` for a US one and logged the number as `+10049...`; `region =
+  "DE"` in `~/.config/omatel/settings.toml` fixes that (omatel's main branch
+  falls back to the time zone).
 - `omamobile-sitd --sim-pin-off` turned the PIN lock off with `AT+CLCK`.
