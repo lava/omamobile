@@ -274,5 +274,14 @@ PIN entry: turn the lock off in another phone before going further.
   as well. Not the cause: the PDP type, the APN-type bitmap, an IMS data
   profile (before or after attaching), the carrier manifest (`de_o2`,
   status 1). Attaching on `ims` worked, and then refused the internet APN.
-  Raven's 2253 looks the same; not tried there. No call or outgoing text yet.
+  Raven's 2253 looks the same; not tried there. No outgoing call or text yet.
+- An incoming call reached sitd ("Incoming call ringing") and went to the
+  mailbox after a while; `omamobile-mmd` wasn't installed then, so no app
+  showed it. It is now installed and enabled, and `omatel-agent` sees the
+  modem. Call audio is off (`[audio] card = none`).
+- Restarting sitd without a reboot (#1362): after a kill, IMS didn't register
+  again (no indication), also after a radio off and on. AIMS_DEL_PDN_INFO
+  (0x0d38) `01 02 00` before releasing the bearers, then the radio off and
+  on: registered at the next start. Tried once; which of the two was needed
+  isn't known.
 - `omamobile-sitd --sim-pin-off` turned the PIN lock off with `AT+CLCK`.
