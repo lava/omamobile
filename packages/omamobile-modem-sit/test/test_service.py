@@ -217,6 +217,14 @@ class ServiceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.service.dispatch(bad)
 
+        self.assertIsNone(status['volume'])
+        audio.volume.side_effect = lambda up: setattr(audio, 'volume_percent', 60 if up else 50)
+        for value, percent in (('up', 60), ('down', 50)):
+            res = self.service.dispatch(dict(action='audio', what='volume', value=value))
+            self.assertEqual(res['volume'], percent)
+        with self.assertRaises(ValueError):
+            self.service.dispatch(dict(action='audio', what='volume', value='on'))
+
         audio.set_speaker.side_effect = subprocess.TimeoutExpired(['systemctl'], 90)
         mine, theirs = socket.socketpair()
         self.addCleanup(mine.close)
@@ -872,6 +880,7 @@ class RefusedAudioTests(unittest.TestCase):
         import service as service_module
         svc = service_module.Service.__new__(service_module.Service)
         svc.audio = None
+        svc.volumes = {}
         svc.audio_error = ''
         svc.muted = False
         svc.settings = {'audio': {'card': 'auto', 'mic_boost_db': '6', 'earpiece': 'yes'}}

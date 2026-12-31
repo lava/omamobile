@@ -48,6 +48,11 @@ SPEAKER_CEILINGS = {
     'c9': (('Top Analog PCM Volume', 17), ('Bottom Analog PCM Volume', 17),
            ('Top Digital PCM Volume', 817), ('Bottom Digital PCM Volume', 817)),
 }
+# The volume keys during a call: Digital PCM Volume in steps of 16 (2 dB) from
+# these floors up to the protection's ceiling (earpiece) or the level the
+# protection itself sets (speakerphone).
+VOLUME_STEP = 16
+EARPIECE_FLOOR, SPEAKER_FLOOR = 593, 641
 EARPIECE_COMMAND = 'omamobile-speaker-protection'
 # The mode is switched through omamobile-earpiece@on|off.service, which run
 # the command with /etc/omamobile/speaker.conf's environment (the stage):
@@ -117,15 +122,19 @@ class VoiceAudio:
     tegu = False
     speaker = False
     sink_muted = False
+    volumes = None
+    volume_percent = None
 
     @property
     def speaker_available(self):
         return not getattr(self, 'tegu', False) and bool(self.earpiece_cmd)
 
-    def __init__(self, *, mic_boost_db=6, card=None, earpiece=True):
+    def __init__(self, *, mic_boost_db=6, card=None, earpiece=True, volumes=None):
         if mic_boost_db not in (0, 6):
             raise ValueError('unsupported voice microphone boost')
         self.mic_boost_db = mic_boost_db
+        # {speaker mode: level}: the user's choice, kept by the caller across calls
+        self.volumes = {} if volumes is None else volumes
         self.earpiece_cmd = shutil.which(EARPIECE_COMMAND) if earpiece else None
         if card is not None:
             self.card = card
@@ -243,9 +252,75 @@ class VoiceAudio:
                 pass
             raise
         self.speaker = on
+        self.volume_restore()
         self.mixer('cset', 'Incall Sink Mute', '0')
         self.sink_muted = False
         return self.speaker
+
+    def volume_set(self, choose):
+        """Set the audible amplifiers' level to choose(current, lowest,
+        highest), within the limits. Refused unless the protection reports
+        the route's mode as ok and the amplifiers unmuted: a level written
+        over the protection's mute would undo it, so the status is read again
+        afterwards and the amplifiers muted if it has changed meanwhile."""
+        mode = 'speaker' if self.speaker else 'earpiece'
+        names = ['Top Digital PCM Volume'] + (['Bottom Digital PCM Volume'] if self.speaker else [])
+        self.check_levels(mode=mode)
+        status = PROTECTION.read_text()
+        levels = [int(self.mixer_value(name)) for name in names]
+        if min(levels) < 1:
+            raise RuntimeError('call volume refused: the amplifiers are muted')
+        if self.speaker:
+            # The status line keeps the levels the protection set.
+            match = re.search(r'digital/analog Top (\d+)/\d+, Bottom (\d+)/', status)
+            if match is None:
+                raise RuntimeError("call volume refused: the protection's levels are unknown")
+            lowest, highest = SPEAKER_FLOOR, min(int(match[1]), int(match[2]))
+        else:
+            stage = re.match(r'ok: stage ([^,]+),', status)
+            stage_ceiling = dict(SPEAKER_CEILINGS.get(stage[1] if stage else '', ())).get(names[0], 0)
+            lowest, highest = EARPIECE_FLOOR, min(EARPIECE_CEILINGS[1][1], stage_ceiling)
+        if highest <= lowest:
+            raise RuntimeError('call volume refused: no range at this stage')
+        level = max(lowest, min(highest, choose(levels[0], lowest, highest)))
+        if levels == [level] * len(names):
+            changed = []
+        else:
+            changed = names
+            for name in names:
+                self.mixer('cset', name, str(level))
+        try:
+            unchanged = PROTECTION.read_text() == status
+        except OSError:
+            unchanged = False
+        if not unchanged:
+            for name in changed:
+                self.mixer('cset', name, '0')
+            raise RuntimeError('call volume refused: the speaker protection changed meanwhile')
+        # Never 0 %: the lowest step is still audible.
+        self.volume_percent = round(10 + 90 * (level - lowest) / (highest - lowest))
+        return level
+
+    def volume(self, up):
+        """One step louder or quieter; the new level in percent."""
+        if not self.speaker_available or not self.pcms or self.sink_muted:
+            raise RuntimeError('The call volume cannot be changed on this route')
+        step = VOLUME_STEP if up else -VOLUME_STEP
+        level = self.volume_set(lambda level, lowest, highest: level + step)
+        if self.volumes is None:
+            self.volumes = {}
+        self.volumes[self.speaker] = level
+        return self.volume_percent
+
+    def volume_restore(self):
+        """The user's level for this route again after the protection set its
+        own. A failure leaves the protection's level."""
+        wanted = (self.volumes or {}).get(self.speaker)
+        try:
+            self.volume_set(lambda level, lowest, highest: level if wanted is None else wanted)
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+            self.volume_percent = None
+            print('Call volume left at the protection\'s level:', error, flush=True)
 
     def __enter__(self):
         if getattr(self, 'tegu', False):
@@ -289,6 +364,8 @@ class VoiceAudio:
                 if self.alsa.snd_pcm_state(pcm) != 2:
                     self.check(self.alsa.snd_pcm_prepare(pcm), 'prepare')
                 self.check(self.alsa.snd_pcm_start(pcm), 'start')
+            if self.speaker_available:
+                self.volume_restore()
             print('AoC voice playback and capture prepared', flush=True)
             return self
         except BaseException:

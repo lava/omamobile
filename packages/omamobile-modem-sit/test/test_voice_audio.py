@@ -544,7 +544,9 @@ class SpeakerphoneSwitchTests(unittest.TestCase):
                                'Bottom muted (Digital PCM Volume 0)\n')
             else:
                 controls.update(speaker_defaults)
-                status_line = f'ok: stage {stage}, protection firmware with factory calibration\n'
+                status_line = (f'ok: stage {stage}, protection firmware with factory calibration, digital/analog '
+                               f"Top {speaker_defaults['Top Digital PCM Volume']}/6, "
+                               f"Bottom {speaker_defaults['Bottom Digital PCM Volume']}/6\n")
             with open(STATUS, 'w') as f:
                 f.write(status_line)
             class Ok:
@@ -591,6 +593,68 @@ class SpeakerphoneSwitchTests(unittest.TestCase):
                                         events.index(('cset', 'Incall Sink Mute', '0')))
                 self.assertFalse(audio.speaker)
                 self.assertEqual(events[-1], ('earpiece', 'off'))
+
+    def test_call_volume_steps_within_each_routes_limits_and_is_kept(self):
+        top, bottom = 'Top Digital PCM Volume', 'Bottom Digital PCM Volume'
+        kept = {}
+        audio, events, controls, run = self.switchable_fixture(stage='media')
+        audio.volumes = kept
+        with patch.object(voice_audio.subprocess, 'run', run), audio:
+            self.assertEqual(controls[top], '657')
+            audio.volume(True)
+            self.assertEqual((controls[top], controls[bottom]), ('673', '0'))
+            for _ in range(9):
+                percent = audio.volume(True)
+            self.assertEqual((controls[top], controls[bottom], percent), ('737', '0', 100))
+            for _ in range(20):
+                percent = audio.volume(False)
+            self.assertEqual((controls[top], percent), ('593', 10))
+            audio.set_speaker(True)
+            self.assertEqual((controls[top], controls[bottom]), ('737', '737'))
+            audio.volume(True)
+            self.assertEqual((controls[top], controls[bottom]), ('737', '737'))
+            audio.volume(False)
+            self.assertEqual((controls[top], controls[bottom]), ('721', '721'))
+            audio.set_speaker(False)
+            self.assertEqual((controls[top], controls[bottom]), ('593', '0'))
+        self.assertEqual(kept, {False: 593, True: 721})
+        audio, events, controls, run = self.switchable_fixture(stage='media')
+        audio.volumes = kept
+        with patch.object(voice_audio.subprocess, 'run', run), audio:
+            self.assertEqual(controls[top], '593')
+
+    def test_call_volume_never_undoes_a_protection_mute(self):
+        top = 'Top Digital PCM Volume'
+        audio, events, controls, run = self.switchable_fixture(stage='media')
+        with patch.object(voice_audio.subprocess, 'run', run), audio:
+            # muted already, whatever the status still says
+            controls[top] = '0'
+            with self.assertRaisesRegex(RuntimeError, 'muted'):
+                audio.volume(True)
+            self.assertEqual(controls[top], '0')
+            # the status says so
+            controls[top] = '657'
+            with open(STATUS) as f:
+                good = f.read()
+            with open(STATUS, 'w') as f:
+                f.write('muted: watchdog\n')
+            with self.assertRaises(RuntimeError):
+                audio.volume(True)
+            self.assertEqual(controls[top], '657')
+            # muted between the check and the write
+            with open(STATUS, 'w') as f:
+                f.write(good)
+            mixer = audio.mixer
+            def racing(action, name, value=None):
+                if action == 'cset' and name == top and value != '0':
+                    with open(STATUS, 'w') as f:
+                        f.write('muted: watchdog\n')
+                return mixer(action, name, value)
+            audio.mixer = racing
+            with self.assertRaisesRegex(RuntimeError, 'changed meanwhile'):
+                audio.volume(True)
+            self.assertEqual(controls[top], '0')
+            audio.mixer = mixer
 
     def test_ending_call_from_speakerphone_restores_cleanly(self):
         audio, events, controls, run = self.switchable_fixture(stage='c9')

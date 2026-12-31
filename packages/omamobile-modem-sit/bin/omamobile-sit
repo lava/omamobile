@@ -10,6 +10,7 @@
   omamobile-sit dtmf KEYS [ID]         touch tones in the active call
   omamobile-sit mute on|off            the microphone during a call
   omamobile-sit speaker on|off         the speakerphone during a call
+  omamobile-sit volume up|down         the call's volume, one step; prints it in percent
   omamobile-sit sms send NUMBER TEXT   one SMS (several parts if needed)
   omamobile-sit sms list [--json]      received, not yet deleted
   omamobile-sit sms delete ID
@@ -157,6 +158,9 @@ def main(argv):
             return 0
         if cmd in ('mute', 'speaker') and rest in (['on'], ['off']):
             request('audio', what=cmd, value=rest[0])
+            return 0
+        if cmd == 'volume' and rest in (['up'], ['down']):
+            print(request('audio', what=cmd, value=rest[0])['volume'])
             return 0
         if cmd == 'sms' and rest[:1] == ['send'] and len(rest) == 3:
             key = uuid.uuid4().hex

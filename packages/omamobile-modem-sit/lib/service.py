@@ -13,6 +13,7 @@ it. No radio, NV, SIM or raw-request command is exposed.
   {"action": "accept"|"hangup"|"delete-call", "id": "..."}
   {"action": "dtmf", "id": "...", "keys": "12#"}
   {"action": "audio", "what": "mute"|"speaker", "value": "on"|"off"}
+  {"action": "audio", "what": "volume", "value": "up"|"down"}
   {"action": "sms-send", "request_id": <32 hex>, "number": "...", "text": "..."}
   {"action": "sms-status", "request_id": ...} | {"action": "sms-list"}
   {"action": "sms-delete", "id": "..."}
@@ -361,6 +362,7 @@ class Service:
         self.reconnect_data = False
         self.sim = dict(state='unknown')
         self.home_mcc = ''
+        self.volumes = {}   # the call volume chosen for each route, for later calls
         self.radio = 'unknown'
         self.current_stage = 'starting'
         # IMS as start-up left it: unknown (no start-up), off, pending, failed, registered.
@@ -403,7 +405,7 @@ class Service:
             # in the status's audio error, as with [audio] card = none.
             try:
                 self.audio = VoiceAudio(mic_boost_db=audio.getint('mic_boost_db', 6), card=card,
-                                        earpiece=audio.getboolean('earpiece', True))
+                                        earpiece=audio.getboolean('earpiece', True), volumes=self.volumes)
                 self.audio.__enter__()
             except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
                 self.audio = None
@@ -949,6 +951,7 @@ class Service:
             unread = self.db.execute('SELECT COUNT(*) FROM received WHERE consumed=0').fetchone()[0]
             return dict(modem=modem, calls=calls, sms=dict(unread=unread), updated=int(time.time()))
         received = [r[0] for r in self.db.execute('SELECT id FROM received WHERE consumed=0 ORDER BY rowid')]
+        volume = getattr(self.audio, 'volume_percent', None)
         tegu = getattr(self.audio, 'tegu', False) is True
         speaker = tegu or (getattr(self.audio, 'speaker', False) is True)
         speaker_available = (
@@ -958,7 +961,8 @@ class Service:
                     and bool(self.audio.earpiece_cmd))))
         return dict(modem=modem, calls=calls, sms=dict(received=['sit:' + i for i in received]),
                     audio=dict(available=True, running=self.audio is not None, mute=self.muted,
-                               speaker=speaker, speaker_available=speaker_available, error=self.audio_error))
+                               speaker=speaker, speaker_available=speaker_available,
+                               volume=volume if isinstance(volume, int) else None, error=self.audio_error))
 
     def subscribe(self, connection):
         """Keep an authorised connection for status events; refuse beyond
@@ -1195,6 +1199,14 @@ class Service:
         if action == 'audio':
             if self.audio is None:
                 raise RuntimeError('No call audio is running')
+            if request.get('what') == 'volume':
+                if request.get('value') not in ('up', 'down'):
+                    raise ValueError('Invalid audio command')
+                try:
+                    self.audio.volume(request['value'] == 'up')
+                except subprocess.TimeoutExpired as error:
+                    raise RuntimeError('The call volume control did not answer') from error
+                return self.status()['audio']
             if request.get('value') not in ('on', 'off'):
                 raise ValueError('Invalid audio command')
             if request.get('what') == 'speaker':
