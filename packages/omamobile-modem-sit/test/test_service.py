@@ -447,6 +447,17 @@ class ServiceTests(unittest.TestCase):
         self.service.event(struct.pack('<BBHHH',2,0,0x0d01,8+len(body),0)+body)
         return self.service.live()[0]
 
+    def test_a_ring_the_modem_stops_listing_ends_and_one_it_never_lists_stays(self):
+        for lists, live in (([b'\1\0\0\0\1', bytes(4)], 0), ([bytes(4), bytes(4)], 1)):
+            with self.subTest(live=live):
+                self.stale_ring()
+                self.client.request.side_effect = lists
+                for _ in lists:
+                    self.service.ring_check = 0
+                    self.service.check_ring()
+                self.assertEqual(len(self.service.live()), live)
+                self.client.request.side_effect = None
+
     def test_refused_hangup_of_a_call_the_modem_does_not_list_ends_it_here(self):
         call = self.stale_ring()
         self.service.audio = MagicMock()
@@ -457,7 +468,7 @@ class ServiceTests(unittest.TestCase):
             radio.assert_not_called()
         self.assertEqual([c.args[0] for c in self.client.request.call_args_list], [0x0d03, 0x0000])
         self.assertEqual((call['state'], call['reason']), ('terminated', 'error'))
-        self.assertIsNone(self.service.hangup_deadline)
+        self.assertEqual(self.service.release_by, {})
         self.assertIsNone(self.service.audio)
         self.assertFalse(self.service.release_unconfirmed)
         self.assertEqual(json.loads((self.root/'active.json').read_text()), [])
@@ -468,7 +479,7 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'already ended'):
             self.service.dispatch(dict(action='accept', id=call['id']))
         self.assertEqual(call['state'], 'terminated')
-        self.assertIsNone(self.service.hangup_deadline)
+        self.assertEqual(self.service.release_by, {})
 
     def test_refused_hangup_of_a_call_the_modem_still_lists_keeps_the_deadline(self):
         call = self.stale_ring()
@@ -476,7 +487,7 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(app_service.ModemError):
             self.service.dispatch(dict(action='hangup', id=call['id']))
         self.assertEqual(call['state'], 'ringing-in')
-        self.assertIsNotNone(self.service.hangup_deadline)
+        self.assertTrue(self.service.release_by)
 
     def test_call_check_that_fails_keeps_the_deadline(self):
         call = self.stale_ring()
@@ -484,7 +495,7 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(app_service.ModemError):
             self.service.dispatch(dict(action='hangup', id=call['id']))
         self.assertEqual(call['state'], 'ringing-in')
-        self.assertIsNotNone(self.service.hangup_deadline)
+        self.assertTrue(self.service.release_by)
 
     def test_call_check_that_breaks_still_ends_in_the_radio_off(self):
         # The transport's own errors are not ModemError: the check must not
@@ -498,7 +509,7 @@ class ServiceTests(unittest.TestCase):
                     if message == 0x0000: raise error
                     return bytes(4)     # the radio state, asked after the radio-off
                 self.client.request.side_effect = request
-                self.service.hangup_deadline = 0.001
+                self.service.release_by[self.service.live()[0]['id']] = (0.001, False)
                 with patch.object(app_service, 'radio') as radio, \
                      patch.object(app_service.cp, 'state', return_value=app_service.cp.ONLINE):
                     with self.assertRaises(app_service.UnconfirmedRelease): self.service.pump()
@@ -518,7 +529,7 @@ class ServiceTests(unittest.TestCase):
         self.client.request.return_value = bytes(4)
         self.assertFalse(self.service.reconcile('a test'))
         self.client.request.assert_not_called()
-        self.service.hangup_deadline = 0.001
+        self.service.release_by[self.service.live()[0]['id']] = (0.001, False)
         with patch.object(app_service, 'radio'), \
              patch.object(app_service.cp, 'state', return_value=app_service.cp.ONLINE):
             with self.assertRaises(app_service.UnconfirmedRelease): self.service.pump()
@@ -591,6 +602,10 @@ class ReleaseDeadlineTests(unittest.TestCase):
         self.client = Mock(); self.client.next_indication.return_value = None
         self.client.request.return_value = bytes(4)
         self.service = app_service.Service(self.client, self.db)
+        # The modem lists a call for as long as there is one.
+        self.answers = lambda ident, *a, **k: (
+            struct.pack('<I', 1) if ident == 0x0000 and self.service.live() else bytes(4))
+        self.client.request.side_effect = self.answers
         self.service.ready = Mock()
         self.service.audio_start = Mock(); self.service.audio_stop = Mock()
 
@@ -640,7 +655,7 @@ class ReleaseDeadlineTests(unittest.TestCase):
         self.client.request.side_effect = [bytes(4), TimeoutError()]
         with self.assertRaises(RuntimeError):
             self.service.dispatch(dict(action='dial', number='+12025550123'))
-        self.client.request.side_effect = None
+        self.client.request.side_effect = self.answers
 
     def test_a_dial_with_a_late_reply_that_rings_is_kept(self):
         self.late_dial()
@@ -674,7 +689,7 @@ class ReleaseDeadlineTests(unittest.TestCase):
         self.client.request.side_effect = TimeoutError()
         with self.assertRaises(TimeoutError):
             self.service.dispatch(dict(action='accept', id=call['id']))
-        self.client.request.side_effect = None
+        self.client.request.side_effect = self.answers
         return call
 
     def test_an_answer_with_a_late_reply_that_connects_is_kept(self):

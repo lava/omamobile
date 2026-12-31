@@ -342,6 +342,7 @@ class Service:
         self.manifest_setting = self.settings['network'].get('carrier_manifest', '').strip()
         self.manifest_sent = False
         self.carrier_status = None
+        self.ring_check, self.ring_listed = 0.0, None   # check_ring
         if self.manifest_setting and CARRIER_STATUS.exists():
             self.manifest_sent = True
             self.carrier_status = tuple(json.loads(CARRIER_STATUS.read_text()))
@@ -787,12 +788,41 @@ class Service:
             if packet is None:
                 break
             self.event(packet)
+        self.check_ring()
         now = time.monotonic()
         if any(now > self.release_by.get(call['id'], (now,))[0] for call in self.live()):
             if self.reconcile('the hangup deadline expired'):
                 return
             self.release_unconfirmed = True
             unconfirmed_release(self.client, 'hangup deadline expired')
+
+    def check_ring(self):
+        """A ringing call that ended elsewhere (the caller gave up, the
+        mailbox took it): this modem may send no status for it, so the call
+        list is asked every 2 s. Only a list that named the call before and is
+        empty now ends it: a modem that never lists it is left alone."""
+        live = self.live()
+        if len(live) != 1 or live[0]['state'] != 'ringing-in' or live[0].get('answering'):
+            return
+        call, now = live[0], time.monotonic()
+        if now < self.ring_check:
+            return
+        self.ring_check = now + 2
+        try:
+            listed = self.client.request(0x0000, timeout=2)
+        except Exception as error:   # as in reconcile(): a check must not stop sitd
+            print('Ring check failed:', type(error).__name__, flush=True)
+            return
+        if listed != bytes(4):
+            if call['id'] != self.ring_listed:
+                print('Ring check: the modem lists the call', flush=True)
+            self.ring_listed = call['id']
+        elif call['id'] == self.ring_listed and call in self.live():
+            call.update(state='terminated', reason='terminated', since=time.time())
+            self.release_by.pop(call['id'], None)
+            self.save_calls()
+            print('Ring check: the modem no longer lists the call; it ended', flush=True)
+            self.broadcast()
 
     def reconcile(self, why):
         """Ask the modem before giving a call up as unconfirmed.
