@@ -125,6 +125,8 @@ modem="$tmp/root/usr/lib/modprobe.d/omamobile-modem.conf"
   fail "only omamobile-fp loads the sensor's driver and SCSI generic"
 grep -qx 'OMAMOBILE_LOCK_AROUND_SENSOR=1' "$tmp/root/usr/lib/omamobile/shell-env.d/70-bluejay.conf" ||
   fail "the shell lays out the PIN view around the fingerprint sensor"
+grep -qx 'OMAMOBILE_LOCK_PIN_OVER_SENSOR=1' "$tmp/root/usr/lib/omamobile/shell-env.d/70-bluejay.conf" ||
+  fail "the PIN pad takes the whole screen once chosen"
 # omamobile-fp's first start can't be undone: systemd skips it without the
 # owner's consent file, whichever omamobile-fingerprint is installed.
 fpd="$tmp/root/usr/lib/systemd/system/omamobile-fp.service.d/10-rpmb-consent.conf"
