@@ -647,6 +647,35 @@ Item {
     }
 
     // The shade's ten: the newest ten notifications, whatever their age.
+    // Patch 0056: a hidden card's icon is hidden with it, and a card whose
+    // icon is taller than its text then measures shorter than on screen.
+    // With room for the one height but not the other it came and went
+    // without end. No body here: one line of text is shorter than the icon
+    // whatever the font.
+    function test_a_card_at_the_edge_of_the_room_stays_put() {
+      harness.notificationsRaw = [1, 2, 3].map(function(i) {
+        var e = JSON.parse(entry("Messages", i * minute, i, "Sam " + i, ""))
+        e.image = harness.home + "/icon.png"
+        return JSON.stringify(e)
+      }).join("\n") + "\n"
+      show()
+      var seen = {}
+      for (var h = 1040; h >= 520; h -= 4) {
+        harness.height = h
+        wait(40)
+        var before = visibleCards().length
+        for (var i = 0; i < 5; i++) {
+          wait(4)
+          compare(visibleCards().length, before, "the cards stay as they are at height " + h)
+        }
+        seen[before] = true
+      }
+      verify(seen[3] && seen[2] && seen[1], "the sweep went from three cards to one")
+      harness.height = 1040
+      settle()
+      compare(visibleCards().length, 3, "all three are back with the room")
+    }
+
     function test_the_shades_ten() {
       var lines = []
       for (var i = 0; i < 12; i++) lines.push(entry("App" + i, (i + 1) * minute, 10 + i, "Note " + i, "body"))
