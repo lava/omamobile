@@ -51,7 +51,7 @@ grep -c 'PANEL=1080x2424 PANEL_HZ=120 PANEL_STATE="On: 1080x2424@120" LHBM_FIRST
 grep -c -- '--lhbm-first "\$LHBM_FIRST"' lib/omamobile-fp-chroot >/dev/null || fail "the runner passes the circle order"
 # Under set -u, each phone's case sets every value the spawn line uses.
 cases=$(sed -n '/^case \$DEVICE in/,/^esac/p' lib/omamobile-fp-chroot)
-for d in cheetah tegu stallion panther husky; do
+for d in cheetah tegu stallion panther bluejay husky; do
   DEVICE=$d TOUCH_NAME=x bash -uc "$cases"'
     [[ -n $PANEL && -n $PANEL_HZ && -n $PANEL_STATE && -n $LHBM_FIRST && -n $TOUCH_NAME ]]' ||
     fail "$d: the case leaves a panel value unset"
@@ -65,6 +65,16 @@ grep -c '\*google,gs201-panther\*) echo panther' lib/omamobile-fp-chroot >/dev/n
 DEVICE=panther bash -uc "$cases"'
   [[ $TA == g7.app && $PANEL == 1080x2400 && $PANEL_NAME == sdc-s6e3fc3-p10 && $TOUCH_NAME == "FocalTech FT3658" && $MAP_STORES == 0 ]]' ||
   fail "panther's TA, panel and touchscreen"
+# The Pixel 6a: found by its board, the 7 Pro's TA and C++ KeyMint, its own
+# panel, rate, state line and touchscreen, no mapped stores.
+grep -c '\*google,gs101-bluejay\*) echo bluejay' lib/omamobile-fp-chroot >/dev/null || fail "bluejay not detected"
+grep -c '^ro.hardware=bluejay$' lib/props-bluejay.conf >/dev/null || fail "props-bluejay.conf"
+grep -c '^ro.boot.hardware.platform=gs101$' lib/props-bluejay.conf >/dev/null || fail "props-bluejay.conf's platform"
+DEVICE=bluejay bash -uc "$cases"'
+  [[ $TA == g7.app && $KEYMINT == */android.hardware.security.keymint-service.trusty && $PANEL == 1080x2400 &&
+     $PANEL_NAME == samsung-s6e3fc3_6a && $TOUCH_NAME == "ALIX Touchscreen" && $MAP_STORES == 0 &&
+     $PANEL_HZ == 60 && $PANEL_STATE == "On: 1080x2400@60" && $LHBM_FIRST == 0 ]]' ||
+  fail "bluejay's TA, KeyMint, panel, rate, state line, circle order and touchscreen"
 # The Pixel 8 Pro: found by its board, g7.app with the Rust KeyMint, its
 # own panel and touchscreen, no mapped stores.
 grep -c '\*google,zuma-husky\*) echo husky' lib/omamobile-fp-chroot >/dev/null || fail "husky not detected"
@@ -104,6 +114,8 @@ echo "ok - fprintd is restarted after a wake, unless Omarchy's own hook does it"
 # guard, one storage proxy per boot (test/preflight, a fake tree).
 bash -n test/preflight || fail "syntax: test/preflight"
 test/preflight || fail "the runner's preflight"
+bash -n test/bluejay-consent || fail "syntax: test/bluejay-consent"
+test/bluejay-consent || fail "the Pixel 6a's first start waits for consent"
 # start runs it before the namespace, for every stage
 sed -n '/^start() {/,/^}/p' lib/omamobile-fp-chroot | grep -c '^    preflight$' >/dev/null || fail "start runs preflight"
 # and preflight checks the RPMB consent before anything else
@@ -251,6 +263,7 @@ for f in usr/lib/omamobile-fp/omamobile-fp-chroot usr/lib/omamobile-fp/omamobile
          usr/lib/omamobile-fp/props-cheetah.conf usr/lib/omamobile-fp/props-tegu.conf \
          usr/lib/omamobile-fp/props-stallion.conf \
          usr/lib/omamobile-fp/props-panther.conf \
+         usr/lib/omamobile-fp/props-bluejay.conf \
          usr/lib/omamobile-fp/props-husky.conf \
          usr/lib/systemd/system/omamobile-fp.service \
          usr/lib/systemd/system/fprintd.service.d/omamobile-udfps.conf; do

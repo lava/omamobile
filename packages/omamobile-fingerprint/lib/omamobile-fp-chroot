@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # omamobile-fp-chroot: run Google's fingerprint stack for the Pixels it knows
-# (7 Pro, 9a, 8 Pro, 10a, 7; the case below) in a minimal chroot (device/cheetah/FINGERPRINT-RESEARCH.md, section 4;
+# (7 Pro, 9a, 8 Pro, 10a, 7, 6a; the case below) in a minimal chroot (device/cheetah/FINGERPRINT-RESEARCH.md, section 4;
 # bring-up runbook in FINGERPRINT-PLAN.md).
 #
 #   omamobile-fp-chroot admitted         whether this phone may start: a board
@@ -101,6 +101,7 @@ fp_device() {
     *google,zuma-husky*) echo husky ;;
     *google,zumapro-stallion*) echo stallion ;;
     *google,gs201-panther*) echo panther ;;
+    *google,gs101-bluejay*) echo bluejay ;;
     *samsung,r8q*) echo r8q ;;
     *) echo unknown ;;
   esac
@@ -167,6 +168,18 @@ case $DEVICE in
     PANEL=1080x2400 PANEL_HZ=60 PANEL_STATE=on LHBM_FIRST=0
     PANEL_NAME=sdc-s6e3fc3-p10 MAP_STORES=0
     TOUCH_NAME="FocalTech FT3658" ;;
+  bluejay)
+    # the Pixel 6a: the 7 Pro's TA and HALs under the same names, and its
+    # storageproxyd arguments (no mapped stores), all from its own vendor
+    # image. The state line is what its stock kernel's state attribute
+    # prints, and its HAL parses the rate after the "@"; the panel name is
+    # the label in its stock dtbo. The circle comes after pointer down, as
+    # on the 7 Pro. No Pixel 6a has run it yet.
+    TA=g7.app
+    KEYMINT=/vendor/bin/hw/android.hardware.security.keymint-service.trusty
+    PANEL=1080x2400 PANEL_HZ=60 PANEL_STATE="On: 1080x2400@60" LHBM_FIRST=0
+    PANEL_NAME=samsung-s6e3fc3_6a MAP_STORES=0
+    TOUCH_NAME="ALIX Touchscreen" ;;
   husky)
     # the Pixel 8 Pro: its vendor image ships g7.app and the 9a's Rust
     # KeyMint (no C++ one), and its storageproxyd maps no stores (-r
@@ -182,7 +195,7 @@ case $DEVICE in
     PANEL_NAME=google-hk3.20800a MAP_STORES=0
     TOUCH_NAME="SALIXP Touchscreen" ;;
   *)
-    echo "omamobile-fp: unknown device '$DEVICE' (cheetah, tegu, stallion, panther, husky)" >&2
+    echo "omamobile-fp: unknown device '$DEVICE' (cheetah, tegu, stallion, panther, bluejay, husky)" >&2
     # nothing runs here, with or without consent; paths only prints
     [[ ${1:-} == paths ]] || exit 1
     PANEL_NAME= MAP_STORES=0 ;;

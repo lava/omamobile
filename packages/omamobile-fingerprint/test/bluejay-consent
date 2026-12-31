@@ -1,0 +1,162 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# On a Pixel 6a nothing but the owner's consent starts the storage proxy: not
+# an install, an upgrade from any version, a boot, enabling or unmasking the
+# unit, or the runner by hand. Trusty's first writes to the RPMB can't be
+# undone, and the 6a's have not happened yet.
+#
+# Runs the package's own unit, install script and runner against a fake 6a
+# on which everything else is ready (Google's files, Trusty, the sensor, the
+# touchscreen, the RPMB node), so the consent is all that is missing. The
+# runner's last step before the storage proxy is "exec unshare": a stub
+# there records that it was reached. The last case gives consent and must
+# reach it, or the others would prove nothing.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+fail() { printf 'not ok - %s\n' "$1" >&2; [[ ! -f ${t:-}/out ]] || sed 's/^/  | /' "$t/out" >&2; exit 1; }
+pass() { printf 'ok - %s\n' "$1"; }
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+S=$t/state LOG=$t/reached
+
+# --- the phone --------------------------------------------------------------
+mkdir -p "$t/dev/dma_heap" "$t/class/scsi_generic/sg1" "$t/class/input/event3/device" \
+  "$t/scsi/0:0:0:49476" "$t/image/vendor/bin/hw" "$t/block/sda1" "$t/block/sdd2" "$t/bdev" "$t/bin" "$t/lib"
+printf 'google,gs101-bluejay\0google,gs101\0' > "$t/compatible"
+for n in trusty-ipc-dev0 goodix_fp dma_heap/system; do ln -s /dev/null "$t/dev/$n"; done
+ln -s "$t/scsi/0:0:0:49476" "$t/class/scsi_generic/sg1/device"
+echo "ALIX Touchscreen" > "$t/class/input/event3/device/name"
+printf 'nodev\tbinder\n' > "$t/filesystems"
+: > "$t/image/vendor/bin/hw/android.hardware.biometrics.fingerprint-service.goodix"
+for p in persist:sda1 mfg_data:sdd2; do
+  echo "PARTNAME=${p%:*}" > "$t/block/${p#*:}/uevent"; echo 1 > "$t/block/${p#*:}/ro"
+  echo "${p%:*} data" > "$t/bdev/${p#*:}"
+done
+: > "$t/mounts"; : > "$t/shim"; printf '#!/bin/sh\n' > "$t/bridge"; chmod +x "$t/bridge"
+
+# --- the host's commands -----------------------------------------------------
+stub() { printf '#!/bin/bash\n%s\n' "$2" > "$t/bin/$1"; chmod +x "$t/bin/$1"; }
+stub modprobe 'echo "modprobe $*" >> "'"$LOG"'"'
+stub debugfs 'echo "debugfs" >> "'"$LOG"'"; [[ $2 =~ ^dump\ -p\ /ss/0\ (.*)$ ]] && echo tdp > "${BASH_REMATCH[1]}"; exit 0'
+stub unshare '[[ $1 == --help ]] && exit 0; echo "STORAGE PROXY $*" >> "'"$LOG"'"'
+stub udevadm 'exit 0'
+stub systemctl 'exit 0'
+stub pgrep 'exit 1'
+command -v vercmp >/dev/null || stub vercmp '[[ $1 == "$2" ]] && { echo 0; exit; }
+[[ $(printf "%s\n%s\n" "$1" "$2" | sort -V | head -1) == "$1" ]] && echo -1 || echo 1'
+
+# The package's own runner. Only what a computer can't have is replaced, and
+# each replacement must match: the phone's device nodes, sysfs classes, the
+# list of file systems and being root.
+runner=$t/lib/omamobile-fp-chroot
+cp lib/omamobile-fp-ctl "$t/lib/"; cp lib/omamobile-fp-chroot "$runner"
+swap() { grep -cF -- "$1" "$runner" >/dev/null || fail "the runner has no '$1' any more: fix this test"; sed -i "s#$1#$2#g" "$runner"; }
+for n in trusty-ipc-dev0 goodix_fp dma_heap/system; do swap "/dev/$n" "$t/dev/$n"; done
+swap /sys/class/scsi_generic "$t/class/scsi_generic"
+swap /sys/class/input "$t/class/input"
+swap /proc/filesystems "$t/filesystems"
+sed -i 's/^  \[\[ \$EUID -eq 0 \]\] || die "run as root"$/  :/' "$runner"
+grep -c 'EUID' "$runner" >/dev/null && fail "the root check moved: fix this test"
+
+export PATH=$t/bin:$PATH OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible OMAMOBILE_FP_STATE=$S \
+  OMAMOBILE_FP_RUN=$t/run/fp OMAMOBILE_FP_UIDIR=$t/ui OMAMOBILE_FP_SYSBLOCK=$t/block OMAMOBILE_FP_DEVDIR=$t/bdev \
+  OMAMOBILE_FP_MOUNTS=$t/mounts OMAMOBILE_FP_BOOT_ID=$t/boot_id OMAMOBILE_FP_IMAGE=$t/image \
+  OMAMOBILE_FP_SHIM=$t/shim OMAMOBILE_FP_BRIDGE=$t/bridge
+unset OMAMOBILE_FP_DEVICE OMAMOBILE_FP_IN_NS OMAMOBILE_FP_TOKEN
+
+# --- what happens to a phone ---------------------------------------------------
+fresh() { rm -rf "$S" "$t/run" "$t/ui" "$LOG"; mkdir -p "$S" "$t/run"; echo boot-0 > "$t/boot_id"; }
+
+# A boot, as systemd runs the packaged unit: the conditions first (a failing
+# one skips the unit), then each command in order, stopping at a failure.
+boot() {
+  rm -rf "$t/run"; mkdir -p "$t/run"; head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$t/boot_id"
+  local line kind cmd
+  while IFS= read -r line; do
+    kind=${line%%=*} cmd=${line#*=}
+    cmd=${cmd//\/usr\/lib\/omamobile-fp\//$t/lib/}; cmd=${cmd//\/usr\/bin\/modprobe/$t/bin/modprobe}
+    case $kind in ExecCondition|ExecStartPre|ExecStart) ;; *) continue ;; esac
+    $cmd >> "$t/out" 2>&1 || return 0
+  done < vendor/systemd/system/omamobile-fp.service
+}
+
+scriptlet() { # $1 function, then its arguments, from the package's install script
+  sed -e "s|/usr/lib/omamobile-fp/|$t/lib/|g" -e "s|/run/omamobile-fp|$t/run/fp|g" -e "s|/var/lib/omamobile-fp|$S|g" \
+    omamobile-fingerprint.install > "$t/scriptlet"
+  (set +eu; source "$t/scriptlet"; "$@") >> "$t/out" 2>&1
+}
+
+untouched() { # nothing was loaded, read, recorded or started, and no consent appeared
+  [[ ! -e $LOG ]] || { cat "$LOG" >&2; fail "$1: reached the phone"; }
+  [[ ! -e $t/run/fp/storageproxyd-started && ! -e $S/start-pending ]] || fail "$1: a start was marked"
+  [[ ! -f $S/rpmb-consent || -L $S/rpmb-consent ]] || fail "$1: a consent file appeared"
+}
+
+fresh
+grep -cx 'device=bluejay' <<<"$("$runner" paths)" >/dev/null || fail "the fake phone is a Pixel 6a"
+grep -cx 'auto_start=0' <<<"$("$runner" paths)" >/dev/null || fail "the 6a isn't on the automatic list"
+
+: > "$t/out"; scriptlet post_install 0.1.30-1; untouched "installing"
+boot; boot; untouched "two boots after installing"
+[[ $(cat "$t/ui/off-reason") == no-consent ]] || fail "the desktop is told why"
+pass "Pixel 6a: installing and booting start nothing"
+
+# An older version treated a 6a as a 7 Pro, so whatever is in the store, an
+# upgrade never answers for the owner.
+for from in 0.1.13-1 0.1.24-1 0.1.27-1 0.1.28-1 0.1.29-1 ""; do
+  for store in none empty written; do
+    fresh; : > "$t/out"; mkdir -p "$S/data/vendor/ss"
+    [[ $store == none ]] || : > "$S/data/vendor/ss/0"
+    [[ $store != written ]] || { echo x > "$S/data/vendor/ss/0"; echo "abc  persist-ss/0" > "$S/provenance"; }
+    scriptlet post_upgrade 0.1.30-1 "$from"; untouched "upgrading from '${from:-an unknown version}' ($store store)"
+    boot; untouched "a boot after upgrading from '${from:-an unknown version}' ($store store)"
+  done
+done
+pass "Pixel 6a: upgrading from any version starts nothing and gives no consent"
+
+# Enabling and unmasking only add links; the unit's own condition is what
+# holds, so it must come first and nothing may bypass it.
+fresh; : > "$t/out"
+unit=vendor/systemd/system/omamobile-fp.service
+[[ $(grep -c '^ExecCondition=/usr/lib/omamobile-fp/omamobile-fp-chroot admitted$' "$unit") == 1 && $(grep -m1 '^Exec' "$unit") == ExecCondition=* ]] ||
+  fail "the unit asks for admission before anything else"
+if systemctl=$(PATH=${PATH#*:} command -v systemctl); then
+  r=$t/root/usr/lib/systemd/system; mkdir -p "$r" "$t/root/etc/systemd/system"; cp "$unit" "$r/"
+  for verb in enable reenable mask unmask enable; do
+    SYSTEMD_OFFLINE=1 "$systemctl" --root="$t/root" "$verb" omamobile-fp.service >> "$t/out" 2>&1 || fail "systemctl --root $verb"
+  done
+  cmp -s "$unit" "$r/omamobile-fp.service" || fail "enabling changed the unit"
+  [[ -z $(find "$t/root" -path '*omamobile-fp.service.d*' -print -quit) ]] || fail "enabling added a drop-in"
+fi
+boot; untouched "a boot with the unit enabled"
+pass "Pixel 6a: enabling or unmasking the service starts nothing"
+
+for args in "start" "start storage" "start apploader" "start keys" "start hal" "start bridge" preflight admitted; do
+  fresh; "$runner" $args > "$t/out" 2>&1 || true; untouched "omamobile-fp-chroot $args"
+done
+for tok in "" none 0123456789abcdef0123456789abcdef; do
+  fresh; OMAMOBILE_FP_IN_NS=1 OMAMOBILE_FP_TOKEN=$tok "$runner" start storage > "$t/out" 2>&1 && fail "the inner start without preflight"
+  untouched "the inner start by hand"
+done
+for d in cheetah tegu; do
+  fresh; OMAMOBILE_FP_DEVICE=$d "$runner" start storage > "$t/out" 2>&1 || true; untouched "the runner told that the 6a is $d"
+done
+pass "Pixel 6a: the runner by hand starts nothing, at any stage"
+
+for how in "" --yes --force "--i-understand-rpmb-is-permanent extra"; do
+  fresh; python3 lib/omamobile-fp-ctl consent $how > "$t/out" 2>&1 && fail "consent '$how' is refused"
+  boot; untouched "omamobile-fp-ctl consent $how"
+done
+fresh; ln -s /etc/hostname "$S/rpmb-consent"; : > "$t/out"; boot; untouched "a link in the consent file's place"
+fresh; mkdir "$S/rpmb-consent"; : > "$t/out"; boot; untouched "a directory in the consent file's place"
+pass "Pixel 6a: only the exact consent command counts"
+
+# The other way round: consent is the one thing that was missing.
+fresh; python3 lib/omamobile-fp-ctl consent --i-understand-rpmb-is-permanent > "$t/out" 2>&1 || fail "the consent command"
+[[ ! -e $LOG ]] || fail "consent alone starts something"
+boot
+grep -c '^STORAGE PROXY ' "$LOG" >/dev/null || fail "with consent a boot reaches the storage proxy, so this test can see one"
+[[ -e $t/run/fp/storageproxyd-started ]] || fail "with consent the start is marked"
+rm -f "$t/dev/goodix_fp" "$LOG"; boot
+grep -c '^STORAGE PROXY ' "$LOG" >/dev/null && fail "with consent but no sensor, the storage proxy stays off"
+pass "Pixel 6a: with consent the same boot does start it, but never without the sensor's driver"
+echo "omamobile-fingerprint bluejay-consent: ok"

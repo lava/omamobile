@@ -94,7 +94,7 @@ board() {
   case $1 in
     cheetah) printf 'google,gs201-cheetah\0google,gs201\0' ;; tegu) printf 'google,zumapro-tegu\0' ;;
     husky) printf 'google,zuma-husky\0' ;; stallion) printf 'google,zumapro-stallion\0' ;;
-    panther) printf 'google,gs201-panther\0' ;; *) printf 'acme,phone\0' ;;
+    panther) printf 'google,gs201-panther\0' ;; bluejay) printf 'google,gs101-bluejay\0google,gs101\0' ;; *) printf 'acme,phone\0' ;;
   esac > "$t/compatible"
 }
 board none
@@ -279,7 +279,7 @@ pf || { cat "$t/out"; fail "cheetah without consent: starts (automatic list)"; }
 phone; rm -f "$S/rpmb-consent"; head -c 512 /dev/urandom > "$S/tdp.img"; board tegu
 DEV=tegu pf || { cat "$t/out"; fail "tegu without consent: starts (automatic list)"; }
 # every other board needs it
-for d in husky stallion panther; do
+for d in husky stallion panther bluejay; do
   phone; rm -f "$S/rpmb-consent"; head -c 512 /dev/urandom > "$S/tdp.img"; board $d
   DEV=$d pf && fail "$d without consent: refused"
   grep -c 'no RPMB consent' "$t/out" >/dev/null || { cat "$t/out"; fail "$d without consent: says why"; }
@@ -289,7 +289,7 @@ done
 phone; rm -f "$S/rpmb-consent"; head -c 512 /dev/urandom > "$S/tdp.img"; board husky
 DEV=tegu pf && fail "OMAMOBILE_FP_DEVICE=tegu on a husky skips no consent"
 grep -c 'no RPMB consent' "$t/out" >/dev/null || { cat "$t/out"; fail "the overridden husky: says why"; }
-for d in cheetah:1 tegu:1 husky:0 stallion:0 panther:0; do
+for d in cheetah:1 tegu:1 husky:0 stallion:0 panther:0 bluejay:0; do
   board "${d%:*}"
   out=$(OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths)
   grep -cx "auto_start=${d#*:}" <<<"$out" >/dev/null || fail "${d%:*}: auto_start=${d#*:}"
@@ -315,7 +315,7 @@ board tegu
 grep -cx 'auto_start=0' <<<"$(OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths 2>/dev/null)" >/dev/null ||
   fail "OMAMOBILE_FP_COMPATIBLE needs OMAMOBILE_FP_TEST=1"
 board none
-pass "automatic start only on cheetah and tegu, from the compatible; husky, the 10a and the 7 need consent; an unknown board never starts"
+pass "automatic start only on cheetah and tegu, from the compatible; husky, the 10a, the 7 and the 6a need consent; an unknown board never starts"
 
 # The unit's ExecCondition
 adm() { OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible OMAMOBILE_FP_STATE=$S OMAMOBILE_FP_UIDIR=$t/p/ui "$RUNNER" admitted > "$t/out" 2>&1; }

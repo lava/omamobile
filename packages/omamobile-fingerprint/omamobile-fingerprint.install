@@ -24,10 +24,13 @@ post_upgrade() {
   # stores' ss-td link are no evidence: the runner makes both before the
   # proxy. So the 9a and the 10a (mapped stores) are never carried over:
   # their owners get the consent command below. Without evidence nothing is
-  # written and root gives consent by hand.
+  # written and root gives consent by hand. Only the boards those versions
+  # knew are carried over: a Pixel 6a got the 7 Pro's settings from them, and
+  # its owner is asked whatever is in the store.
   local st=/var/lib/omamobile-fp fp_paths
   fp_paths=$(/usr/lib/omamobile-fp/omamobile-fp-chroot paths 2>/dev/null || true)
   if [[ -n ${2:-} ]] && (( $(vercmp "$2" 0.1.28) < 0 )) && [[ ! -e $st/rpmb-consent && ! -L $st/rpmb-consent ]] &&
+     grep -qxE 'device=(cheetah|tegu|stallion|panther|husky)' <<<"$fp_paths" &&
      [[ -n $(find "$st/data/vendor/ss" -maxdepth 1 -type f -size +0 -print -quit 2>/dev/null) ]]; then
     (umask 077; echo "$(date -Is) consent carried over by the upgrade from $2: storageproxyd had already run here" > "$st/rpmb-consent.tmp" &&
       mv -f "$st/rpmb-consent.tmp" "$st/rpmb-consent")
