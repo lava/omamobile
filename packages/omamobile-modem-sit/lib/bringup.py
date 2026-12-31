@@ -42,6 +42,7 @@ step up to the internet bearer ends start-up; the service exits and the
 modem stays up for diagnosis. An IMS step that fails leaves the service
 running with data only, unless [network] ims_required = yes.
 """
+import struct
 import time
 
 from at import radio, radio_state
@@ -103,6 +104,29 @@ def sim_ready(payload):
     return any(
         payload[i:i + 2] == bytes([2, 5])
         for i in range(3, 3 + payload[2] * 63, 63))
+
+
+# SIT network type 9: LTE, WCDMA and GSM, chosen by the modem.
+LTE_WCDMA_GSM = 9
+
+
+def sit_radio_on(client):
+    """[network] radio = sit: the radio through SIT in stock's order, for the
+    Pixel 6 series' S5123. There AT+CFUN=1 answers 1 and the modem never
+    searches (registration 0, no reject); this order registered a Pixel 6 Pro
+    in 3 s (device/raven/MODEM-PLAN.md). The modem also keeps a preferred
+    network type stock's table never sends (38 there, 111 on a Pixel 6a), so
+    it is set first."""
+    preferred = client.request(0x070b)
+    preferred = struct.unpack_from('<I', preferred)[0] if len(preferred) >= 4 else None
+    if preferred != LTE_WCDMA_GSM:
+        client.request(0x070a, struct.pack('<I', LTE_WCDMA_GSM), timeout=20)
+        print(f'preferred network type {preferred} -> {LTE_WCDMA_GSM}', flush=True)
+    client.request(0x0800, struct.pack('<IBB', 1, 0, 0), timeout=20)    # STOP_NETWORK
+    client.request(0x093f, b'\x01', timeout=20)                         # one active stack
+    client.request(0x0800, struct.pack('<IBB', 2, 0, 0), timeout=20)    # START_NETWORK
+    client.request(0x0710, b'\x01', timeout=20)                         # packet service allowed
+    print('radio on through SIT', flush=True)
 
 
 # AOSP RIL_AppState values that need the user (start-up never sends a PIN):
@@ -495,7 +519,19 @@ def start(service, settings, stopped=lambda: False):
                       "modem seen (if sitd started after CP ONLINE, it may have missed the modem's "
                       'one-shot carrier-config window; reboot so sitd starts with the modem)',
                       flush=True)
-    if not already_on:
+    through_sit = net.get('radio', 'at').strip().lower()
+    if through_sit not in ('at', 'sit'):
+        raise ValueError('[network] radio must be at or sit')
+    through_sit = through_sit == 'sit'
+    if through_sit and not packet_registered(client.request(0x0701)):
+        # Also with the radio already on: CFUN 1 says nothing about whether
+        # this modem searches.
+        sit_radio_on(client)
+        already_on = False
+        began = time.monotonic()
+        if nr_after_radio:
+            nr_mode(client)
+    elif not already_on:
         radio(True)
         began = time.monotonic()
         if nr_after_radio:
@@ -503,11 +539,19 @@ def start(service, settings, stopped=lambda: False):
     service.stage('registering')
     print('Startup: waiting for packet registration' + (' on LTE' if lte else ''), flush=True)
     timeout = net.getint('register_timeout', 180)
-    first = None
+    first = seen = None
 
     def registered():
-        nonlocal first
+        nonlocal first, seen
         state = client.request(0x0701)
+        if through_sit:
+            # Registration states, reject causes and RATs only: 3 is denied.
+            voice = client.request(0x0700)
+            now = (state[0], state[1], state[3], voice[0], voice[1], voice[2])
+            if now != seen:
+                seen = now
+                print('Registration: packet state %d reject %d RAT %d, circuit state %d reject %d RAT %d'
+                      % now, flush=True)
         if first is None and packet_registered(state):
             first = time.monotonic()
             print(f'Registration: packet registered {first - began:.1f} s after '
@@ -529,6 +573,10 @@ def start(service, settings, stopped=lambda: False):
             raise TimeoutError(f'{error} ({detail})') from None
         raise
     registered_at = time.monotonic()
+    if through_sit:
+        # Stock's BuildSmsMemoryStatus at radio on: room for texts. The
+        # Pixel 6 Pro's modem held every text until it was told.
+        client.request(0x010a, struct.pack('<I', 1))
     data_snapshot(client, 'at registration')
     attach = None
     if attach_none:

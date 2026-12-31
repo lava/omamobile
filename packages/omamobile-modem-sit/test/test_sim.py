@@ -100,6 +100,20 @@ class SimulatorTests(unittest.TestCase):
     def transcript_entries(self):
         return [json.loads(line) for line in self.transcript.read_text().splitlines()]
 
+    def test_sit_radio_registers_where_cfun_does_not(self):
+        conf = self.dir / 'modem-sit.conf'
+        conf.write_text(conf.read_text().replace('[network]\n', '[network]\nradio = sit\n', 1))
+        self.start('--sit-radio')
+        self.wait_ready()
+        entries = self.transcript_entries()
+        self.assertFalse([e for e in entries if 'violation' in e])
+        self.assertFalse([e for e in entries if e.get('cmd') in ('AT+CFUN=1', 'AT+CFUN=0')])
+        ids = [e['id'] for e in entries if e.get('type') == 'req']
+        at = ids.index(0x070a)
+        self.assertEqual(ids[at:at + 5], [0x070a, 0x0800, 0x093f, 0x0800, 0x0710])
+        self.assertEqual([e['sit_radio'] for e in entries if 'sit_radio' in e], [1, 2])
+        self.assertEqual([e['sms_room'] for e in entries if 'sms_room' in e], [1])
+
     def test_bringup_sms_and_call(self):
         self.start('--incoming-sms')
         self.wait_ready()

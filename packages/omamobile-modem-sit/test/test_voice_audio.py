@@ -233,6 +233,11 @@ class CallAudioDefaultTests(unittest.TestCase):
             self.assertTrue(settings['control'].getboolean('follow_screen'))
             self.assertEqual(settings['control']['group'], 'wheel')
 
+    def test_a_device_may_choose_the_radio_but_nothing_else_in_network(self):
+        with self.device_defaults('[network]\nradio = sit\napn = elsewhere\n'):
+            network = paths.config()['network']
+        self.assertEqual((network['radio'], network['apn']), ('sit', paths.DEFAULTS['network']['apn']))
+
     def test_the_owners_follow_screen_wins_over_the_device(self):
         conf = os.path.join(tempfile.mkdtemp(dir=env.TMP), 'modem-sit.conf')
         with open(conf, 'w') as f:

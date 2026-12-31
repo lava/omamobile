@@ -86,6 +86,8 @@ class Sim:
         self.a = a
         self.radio = 0
         self.radio_state = 3                     # POWER_OFF until AT+CFUN
+        self.sit_radio = 0                       # SET_RADIO_POWER
+        self.preferred = 111                     # as a Pixel 6a's modem had it
         self.polls = 0
         self.nr_mode = 3
         self.ps_service = 1
@@ -192,6 +194,8 @@ class Sim:
         self.respond(mid, token, 0, bytes([len(imsi)]) + imsi.ljust(15, b'\0'))
 
     def registered(self):
+        if self.a.sit_radio and not (self.sit_radio and self.preferred == 9):
+            return False                         # the Pixel 6 series
         return self.radio == 1 and self.polls > self.a.search_polls and not self.a.no_sim
 
     def r_0701(self, mid, token, p):            # GET_PS_REG_STATE
@@ -203,6 +207,12 @@ class Sim:
         payload[0], payload[3] = reg, rat
         self.respond(mid, token, 0, bytes(payload))
 
+    def r_0700(self, mid, token, p):            # GET_CS_REG_STATE
+        payload = bytearray(76)
+        payload[0] = 1 if self.registered() else 0
+        payload[2] = 14 if payload[0] else 0
+        self.respond(mid, token, 0, bytes(payload))
+
     def r_0702(self, mid, token, p):            # GET_OPERATOR
         payload = bytearray(0x77 - 12)
         payload[0:6] = b'00101#'
@@ -211,6 +221,28 @@ class Sim:
 
     def r_0801(self, mid, token, p):            # GET_RADIO_POWER
         self.respond(mid, token, 0, struct.pack('<I', self.radio_state))
+
+    def r_070b(self, mid, token, p):            # GET_PREFERRED_NTW_TYPE
+        self.respond(mid, token, 0, struct.pack('<I', self.preferred))
+
+    def r_070a(self, mid, token, p):            # SET_PREFERRED_NTW_TYPE
+        self.preferred = struct.unpack('<I', p)[0]
+        self.respond(mid, token)
+
+    def r_0800(self, mid, token, p):            # SET_RADIO_POWER
+        state = struct.unpack('<IBB', p)[0]
+        self.log(sit_radio=state)
+        self.radio = self.sit_radio = int(state == 2)
+        self.radio_state = state
+        self.respond(mid, token)
+        self.indicate(0x0802, struct.pack('<I', state))
+
+    def r_093f(self, mid, token, p):            # SET_MODEM_CONFIG
+        self.respond(mid, token)
+
+    def r_010a(self, mid, token, p):            # SEND_SMS_MEM_STATUS
+        self.log(sms_room=struct.unpack('<I', p)[0])
+        self.respond(mid, token)
 
     def r_0749(self, mid, token, p):
         self.respond(mid, token, 0, bytes([self.nr_mode]))
@@ -373,6 +405,8 @@ def main():
     p.add_argument('--search-polls', type=int, default=2)
     p.add_argument('--incoming-sms', action='store_true')
     p.add_argument('--no-sim', action='store_true')
+    p.add_argument('--sit-radio', action='store_true',
+                   help='register only after SET_RADIO_POWER with network type 9 (Pixel 6 series)')
     p.add_argument('--reject-setup', type=int, default=0)
     p.add_argument('--no-ims-registration', action='store_true')
     p.add_argument('--lte-ca', action='store_true')

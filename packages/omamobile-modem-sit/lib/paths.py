@@ -23,8 +23,8 @@ CONFIG = Path(os.environ.get('OMAMOBILE_SIT_CONFIG', '/etc/omamobile/modem-sit.c
 # a value set in CONFIG wins): the settings that hold only on that phone,
 # such as the call audio route its owner has verified ([audio] card = auto
 # from omamobile-device-cheetah). Without one, DEFAULTS hold. Only their
-# [audio] section and [control] follow_screen are read: omamobile-mmd and the
-# shell read [network] and [data] from CONFIG themselves and would never see
+# [audio] section, [control] follow_screen and [network] radio (which only
+# sitd uses) are read: omamobile-mmd and the shell read [network] and [data] from CONFIG themselves and would never see
 # a device default there, and [control] group says who may use the socket,
 # which stays the owner's. follow_screen = yes is the 7 Pro's default since
 # MODEM-PLAN M6 passed there (device-cheetah). A file that can't be read or
@@ -42,7 +42,7 @@ DEFAULTS = {
                 'ims_required': 'no', 'ims_pcscf_required': 'yes',
                 'ims_pcscf_from_isim': 'yes', 'ims_first': 'auto', 'internet_cid': 'auto',
                 'carrier_manifest': '', 'carrier_manifest_timeout': '60', 'ims_timeout': '120',
-                'nr': 'off', 'sim_timeout': '120', 'register_timeout': '180'},
+                'nr': 'off', 'radio': 'at', 'sim_timeout': '120', 'register_timeout': '180'},
     # Extra modem-managed data profiles, one per line (data_call.parse_profile).
     'profiles': {},
     'data': {'enabled': 'yes', 'route': 'yes', 'metric': '700', 'roaming': 'yes'},
@@ -68,6 +68,8 @@ def config(path=None):
             parser.read_dict({'audio': dict(device['audio'])})
         if device.has_option('control', 'follow_screen'):
             parser.read_dict({'control': {'follow_screen': device['control']['follow_screen']}})
+        if device.has_option('network', 'radio'):
+            parser.read_dict({'network': {'radio': device['network']['radio']}})
     parser.read(path or CONFIG)
     return parser
 
