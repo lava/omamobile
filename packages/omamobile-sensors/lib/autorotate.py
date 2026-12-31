@@ -140,6 +140,8 @@ def apply(transform, name=None, dry_run=False):
 
 
 class Rotator:
+    portrait_app = False        # a window of PORTRAIT_APPS is in front
+
     def __init__(self, args):
         self.args = args
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION if args.session else Gio.BusType.SYSTEM, None)
@@ -147,7 +149,6 @@ class Rotator:
         self.current = None
         self.wanted = None      # the phone's orientation, applied once the shell unlocks
         self.lock_poll = 0      # GLib source id of the lock poll, 0 while idle
-        self.portrait_app = False       # a window of PORTRAIT_APPS is in front
         self._watch_hyprland()
         self.bus.signal_subscribe(NAME, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
                                   PATH, None, Gio.DBusSignalFlags.NONE, self._changed)
