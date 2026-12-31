@@ -71,6 +71,7 @@ Item {
       transform: outputTransform,
       target: target.visible,
       osk: oskOpen,
+      pinPad: pinPadUp,
       oskWatch: oskWatch.running,
       lastLayerEvent: lastLayerEvent,
       contact: contactDown,
@@ -185,16 +186,33 @@ Item {
   // in the bridge's inhibit directory (omamobile-fp-chroot makes it, sticky
   // and world-writable); the bridge ignores files older than 15 s, so a
   // shell that dies cannot leave fingerprint captures off.
+  // The lock's PIN pad over the sensor (Omarchy's lock, patch 0057, on a
+  // phone that asks for it) is the same case: `shell call
+  // omamobile.fingerprint pinPad 1`, again every 5 s, and 0 when it goes.
+  property bool pinPadUp: false
+  function pinPad(up) {
+    pinPadUp = String(up) === "1"
+    if (pinPadUp) pinPadTimer.restart()
+    else pinPadTimer.stop()
+    return "ok"
+  }
+  // Never stuck: without another word from the lock it ends by itself.
+  Timer {
+    id: pinPadTimer
+    interval: 12000
+    onTriggered: root.pinPadUp = false
+  }
+  readonly property bool keysOverSensor: oskOpen || pinPadUp
   readonly property string inhibitPath: statePath.replace(/[^\/]*$/, "") + "inhibit/osk-"
     + (Quickshell.env("USER") || "user")
-  onOskOpenChanged: {
-    if (oskOpen) Quickshell.execDetached(["touch", inhibitPath])
+  onKeysOverSensorChanged: {
+    if (keysOverSensor) Quickshell.execDetached(["touch", inhibitPath])
     else Quickshell.execDetached(["rm", "-f", inhibitPath])
   }
   Timer {
     interval: 5000
     repeat: true
-    running: root.oskOpen
+    running: root.keysOverSensor
     onTriggered: Quickshell.execDetached(["touch", root.inhibitPath])
   }
   Component.onCompleted: Quickshell.execDetached(["rm", "-f", inhibitPath])
@@ -285,7 +303,7 @@ Item {
     id: target
 
     screen: root.panelScreen
-    visible: root.shown && root.spot !== null && !root.screenOpen && !root.oskOpen
+    visible: root.shown && root.spot !== null && !root.screenOpen && !root.keysOverSensor
     anchors { top: true; left: true }
     margins {
       left: root.spot ? Math.round(root.spot.x - root.hitRadius) : 0
