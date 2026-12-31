@@ -250,3 +250,22 @@ read-only and their checksums didn't change.
 modem sees the card (state 1, USIM waiting for its PIN) and answers every
 query. SMSC is refused with error 2 while the card is locked. This RIL has no
 PIN entry: turn the lock off in another phone before going further.
+
+**Registration and texts (2026-12-31, modem-sit 0.3.70, device-bluejay
+0.1.9): passed,** on o2's network in Germany with a PIN-locked prepaid SIM.
+
+- `omamobile-sitd --sim-pin` unlocks the card (it sits in physical slot 0;
+  the eSIM isn't mapped). One try, accepted. Needed after every restart.
+- After `AT+CFUN=1` the modem never searches. With `radio = sit` it
+  registered on LTE 3.2 s after radio on. It had kept preferred network
+  type 111; start-up sets 9.
+- A service start while already registered sent the attach settings again,
+  and the phone lost the home network until a modem restart (it then only
+  saw another carrier's GSM cell, registration denied). Not proven to be the
+  cause; start-up no longer sends them when registered.
+- `SEND_SMS_MEM_STATUS` got error 1 right after registration and was accepted
+  on the next start. Texts held for 100 minutes then came in, in parts, and a
+  new one arrived 1 s after it was sent.
+- The internet bearer comes up; no traffic tried. The IMS bearer is refused
+  ("data call did not become active"), so there are no calls and no sending:
+  this RIL does both over IMS only.
