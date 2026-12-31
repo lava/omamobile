@@ -229,3 +229,19 @@ From the current `bluejay-*-factory-*.zip` (HTTP range reads, facts only, as O/ 
 From a retail 6a, read-only, before anything is written: `getvar all` (product, slot, partition list, `hw-revision`), `ro.boot.dtbo_idx`, the build id and security patch; with root or `bin/omamobile capture`, the live DT (`soc_id`, `/chosen/bootargs`, every `reserved-memory` region against `/proc/iomem`). Post facts, never the files. A retail 6a has a locked bootloader, and unlocking wipes it; the stock capture (CONTRIBUTING §5.1) comes first.
 
 Before the first boot of slot B: the AVB answer (settled 2026-11-02), the board DTS's DTB in a kernel build (`DEVICE=bluejay bin/omamobile images`), the oriole initramfs path (`UFS_RW` packed into `/etc/omamobile-ufs-rw`, `tests/storage-guard`), and a human at the phone with the way back to slot A.
+
+## Modem (S5123)
+
+**First start on Linux (2026-12-31, kernel `g48c9223d4556`, modem 0.1.33,
+device-bluejay 0.1.8): passed.** One start by hand with `systemctl start
+omamobile-modem`, no phone service installed. The first boot stage went over
+SPI, the link came up at Gen3 x2, and the CP was ONLINE about 5 s after the
+start. It was still ONLINE 45 s later, with no oops or UFS error-handler
+pass, and Wi-Fi and the speakers kept working. The NV partitions stayed
+read-only and their checksums didn't change.
+
+- Set up with `tools/nv-backup -d bluejay DIR`, then `tools/phone-provision
+  -d bluejay --nv-backup DIR FACTORY.zip`. The NV partitions change whenever
+  stock Android boots, so take the backup after the last stock boot.
+- Not tried yet: the SIM, registration, texts, calls, data, a restart with
+  the modem up, and the battery drain. Nothing starts the modem at boot.
