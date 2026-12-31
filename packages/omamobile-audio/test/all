@@ -967,7 +967,7 @@ ewatch() { wprep=(OMAMOBILE_SPK_STAGE=media "${wprep[@]}"); watchrun; }
 # the watchdog's limits in earpiece mode
 media; run e-w-idle; earset; ewatch
 ((rc == 0)) && [[ $(val "Top Digital PCM Volume") == 657 && $(cat "$r/run/speaker-watch-mode") == earpiece ]] || { cat "$r/watch.out" >&2; fail "earpiece watchdog: the earpiece state passes, idle; the mode answered"; }
-grep -c 'earpiece mode: Top through ASP or DSP at digital <= 737, analog <= 6' "$r/watch.out" >/dev/null || { cat "$r/watch.out" >&2; fail "earpiece watchdog: says its ceilings"; }
+grep -c 'earpiece mode: Top through ASP or DSP at digital <= 817, analog <= 6' "$r/watch.out" >/dev/null || { cat "$r/watch.out" >&2; fail "earpiece watchdog: says its ceilings"; }
 media; run e-w-run; earset; echo 'state: RUNNING' > "$r/asound/card0/pcm5p/sub0/status"
 dspset Bottom CSPL_STATE 1; dspset Top CAL_SET_STATUS 1
 echo '4,100,200,300' > "$r/fw/cirrus/cs35l41-cheetah-top-media-delta.txt"; echo '4,100,200,301' > "$r/fw/cirrus/cs35l41-cheetah-bottom-media-delta.txt"
@@ -981,14 +981,16 @@ ewfail() {  # name, setup...: the watchdog mutes, and says $want
 }
 want='Bottom: Digital PCM Volume 1 in earpiece mode, not muted'; ewfail e-w-bottom amx cset "name=Bottom Digital PCM Volume" 1
 want='Top: Analog PCM Volume 7 above 6'; ewfail e-w-top-analog amx cset "name=Top Analog PCM Volume" 7
-want='Top: Digital PCM Volume 738 above 737'; ewfail e-w-top-digital amx cset "name=Top Digital PCM Volume" 738
+# (on a kernel without the 817 limit, which would refuse the write itself)
+toploud() { sed -i 's/"max": 817/"max": 913/' "$r/amixer.json"; amx cset "name=Top Digital PCM Volume" 818; }
+want='Top: Digital PCM Volume 818 above 817'; ewfail e-w-top-digital toploud
 want='Bottom: PCM Source is ASP, not DSP'; ewfail e-w-bottom-asp amx cset "name=Bottom PCM Source" ASP
 want="unknown speaker mode 'loud'"; ewfail e-w-mode eval 'echo loud > "$r/run/speaker-mode"'
 mktree e-w-c8; rc=0; sp start > "$r/out" 2>&1 || rc=$?; earset 658 6 0; watchrun
 ((rc == 1)) && muted && grep -c 'Top: Digital PCM Volume 658 above 657' "$r/run/speaker-protection" >/dev/null || { cat "$r/watch.out" >&2; fail "earpiece watchdog: never above the stage's own digital ceiling (c8: 657)"; }
 media; run e-w-spk; amx cset "name=Top PCM Source" ASP >/dev/null; amx cset "name=Top Analog PCM Volume" 6 >/dev/null; ewatch
 ((rc == 1)) && muted || fail "earpiece watchdog: the bypass without earpiece mode still mutes"
-pass "earpiece watchdog: the top within 737/6 through ASP, the bottom muted, no DSP rule; mutes on anything else, an unknown mode included"
+pass "earpiece watchdog: the top within 817/6 through ASP, the bottom muted, no DSP rule; mutes on anything else, an unknown mode included"
 media; run e-raven; : > "$r/cset.log"
 rc=0; prep=(OMAMOBILE_SPK_STAGE=media OMAMOBILE_SPK_SYSTEM=raven); sp earpiece on > "$r/ear.out" 2>&1 || rc=$?; prep=()
 ((rc == 1)) && [[ ! -s $r/cset.log ]] && grep -c 'no earpiece check for raven' "$r/ear.out" >/dev/null || { cat "$r/ear.out" >&2; fail "earpiece on is refused on raven (no C9k there yet), nothing written"; }
@@ -1052,7 +1054,7 @@ refused() {  # name
   ((rc == 1)) && grep -c 'refused' "$r/ear.out" >/dev/null && [[ ! -s $r/cset.log && ! -e $r/run/speaker-mode ]] || { cat "$r/ear.out" "$r/cset.log" >&2; fail "earpiece: $1 refused, nothing changed"; }
 }
 media; run e-ref; bgwatch
-: > "$r/cset.log"; eprep=(OMAMOBILE_SPK_EARPIECE_DIGITAL=738); ear on; refused "digital above 737"
+: > "$r/cset.log"; eprep=(OMAMOBILE_SPK_EARPIECE_DIGITAL=818); ear on; refused "digital above 817"
 eprep=(OMAMOBILE_SPK_EARPIECE_DIGITAL=0); ear on; refused "digital 0"
 eprep=(OMAMOBILE_SPK_EARPIECE_ANALOG=7); ear on; refused "analog above 6"
 eprep=(OMAMOBILE_SPK_EARPIECE_DIGITAL=6x); ear on; refused "a level that is no number"

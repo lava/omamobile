@@ -85,8 +85,8 @@
 #                           per amplifier, overriding the two above
 #   OMAMOBILE_SPK_EARPIECE_DIGITAL, _EARPIECE_ANALOG, _EARPIECE_DRE
 #                           the top amplifier in earpiece mode: 657 / 6, DRE as
-#                           OMAMOBILE_SPK_DRE; at most 737 (and the stage's
-#                           digital ceiling) / 6 in every stage
+#                           OMAMOBILE_SPK_DRE; at most 817 (657 at stage
+#                           c8) / 6
 # Values above the stage's ceilings are refused. Never print or log the
 # calibration values: the repository and its logs are public.
 set -uo pipefail
@@ -107,6 +107,9 @@ EAR_SYSTEMS="cheetah panther bluejay"
 # sets, and this firmware verified: c9_source, below), media otherwise.
 # Resolved once the helpers are defined (resolve_stage, below).
 STAGE=${OMAMOBILE_SPK_STAGE:-auto}
+# The earpiece's digital ceiling: stock's own 817 (0 dB) at stages media and
+# c9, where analog stays at stock's handset 6; the stage's own at c8.
+ear_digital_ceil() { case $STAGE in media | c9) echo 817 ;; *) echo "$DIGITAL_CEIL" ;; esac; }
 set_stage() {
 case $STAGE in
   # media (the default): the everyday level until stock's gains are proven
@@ -136,7 +139,7 @@ elif [[ $STAGE == c9 ]]; then
 else
   DIGITAL=${OMAMOBILE_SPK_DIGITAL:-657} ANALOG=${OMAMOBILE_SPK_ANALOG:-6}
 fi
-EAR_DIGITAL_CEIL=$((DIGITAL_CEIL < 737 ? DIGITAL_CEIL : 737))
+EAR_DIGITAL_CEIL=$(ear_digital_ceil)
 EAR_ANALOG_CEIL=$((ANALOG_CEIL_TOP < 6 ? ANALOG_CEIL_TOP : 6))
 }
 [[ $STAGE == auto ]] || set_stage
@@ -146,8 +149,8 @@ analog_ceil() { [[ $1 == Top ]] && echo "$ANALOG_CEIL_TOP" || echo "$ANALOG_CEIL
 # bypassed, as stock's handset path (mixer_paths.xml "handset": PCM Source
 # ASP, AMP PCM Gain 6, Digital PCM Volume 817 from init). Analog at most 6
 # in every stage (AUDIO-PLAN.md section 4: the top amplifier as earpiece;
-# stock's in-call 7 with a 3.5 A boost peak stays out); digital at most the
-# media stage's 737 (-10 dB against stock) and never above the stage's own.
+# stock's in-call 7 with a 3.5 A boost peak stays out); digital at most
+# stock's 817, for the volume keys in a call, and c8's own 657 at c8.
 # The default 657 is 20 dB under stock's handset gain, AUDIO-PLAN section 4's
 # first-sound level: the earpiece is held at the ear, and unlike stock's path
 # nothing in front of it (no AoC handset processing) lowers the signal.
@@ -1057,7 +1060,7 @@ export OMAMOBILE_SPK_C9_SOURCE=$C9_SOURCE
 CLAMPED=()
 if [[ $STAGE == c9 && $C9_SOURCE == list ]]; then
   DIGITAL_CEIL=$LIST_DIGITAL_CEIL ANALOG_CEIL_TOP=$LIST_ANALOG_CEIL_TOP ANALOG_CEIL_BOTTOM=$LIST_ANALOG_CEIL_BOTTOM
-  EAR_DIGITAL_CEIL=$((DIGITAL_CEIL < 737 ? DIGITAL_CEIL : 737))
+  EAR_DIGITAL_CEIL=$(ear_digital_ceil)
   EAR_ANALOG_CEIL=$((ANALOG_CEIL_TOP < 6 ? ANALOG_CEIL_TOP : 6))
   for _p in "${AMPS[@]}"; do
     for _v in DIGITAL ANALOG; do

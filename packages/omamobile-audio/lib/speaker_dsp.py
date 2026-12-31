@@ -513,9 +513,9 @@ def kmsg_problems(records, since=0.0):
 # Earpiece mode (AOC-PLAN.md C9k): the top amplifier alone with its DSP
 # bypassed (PCM Source ASP), as stock's handset path; the bottom muted. The
 # same ceilings omamobile-speaker-protection checks: analog 6 (AUDIO-PLAN.md
-# section 4, the top amplifier as earpiece), digital the media stage's 737,
+# section 4, the top amplifier as earpiece), digital stock's 817; at stage c8
 # both never above the stage's own.
-EARPIECE_DIGITAL_CEIL = 737
+EARPIECE_DIGITAL_CEIL = 817
 EARPIECE_ANALOG_CEIL = 6
 MODES = ('speaker', 'earpiece')
 
@@ -558,7 +558,8 @@ def ack_mode(mode):
 
 
 def earpiece_ceilings(digital_ceil, analog_ceil):
-    return min(digital_ceil, EARPIECE_DIGITAL_CEIL), min(analog_ceil['Top'], EARPIECE_ANALOG_CEIL)
+    ear = EARPIECE_DIGITAL_CEIL if digital_ceil >= 737 else digital_ceil     # below 737: c8
+    return ear, min(analog_ceil['Top'], EARPIECE_ANALOG_CEIL)
 
 
 def jump_rule(analog_ceil):
