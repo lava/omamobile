@@ -119,7 +119,7 @@ class CallAudioCeilingTests(AudioCleanupTests):
 
     def test_earpiece_mode_needs_the_bottom_muted_and_the_top_at_the_earpiece_level(self):
         for name, value in (('Bottom Digital PCM Volume', '1'), ('Top Analog PCM Volume', '7'),
-                            ('Top Digital PCM Volume', '738')):
+                            ('Top Digital PCM Volume', '818')):
             with open(STATUS, 'w') as f:
                 f.write('ok: stage media, mode earpiece: Top 657/6 ...; Bottom muted (Digital PCM Volume 0); x\n')
             levels = {'Top Analog PCM Volume': '6', 'Top Digital PCM Volume': '657', 'Bottom Digital PCM Volume': '0'}
@@ -605,7 +605,7 @@ class SpeakerphoneSwitchTests(unittest.TestCase):
             self.assertEqual((controls[top], controls[bottom]), ('673', '0'))
             for _ in range(9):
                 percent = audio.volume(True)
-            self.assertEqual((controls[top], controls[bottom], percent), ('737', '0', 100))
+            self.assertEqual((controls[top], controls[bottom], percent), ('817', '0', 100))
             for _ in range(20):
                 percent = audio.volume(False)
             self.assertEqual((controls[top], percent), ('593', 10))

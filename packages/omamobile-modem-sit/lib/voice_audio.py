@@ -37,7 +37,7 @@ CEILINGS = (('Top Analog PCM Volume', 6), ('Bottom Analog PCM Volume', 10),
 # earpiece on, AOC-PLAN.md C9k: the top amplifier alone at 657/6 through
 # ASP, the bottom muted at Digital PCM Volume 0) the stage no longer
 # matters: the top is at the earpiece level and the bottom carries nothing.
-EARPIECE_CEILINGS = (('Top Analog PCM Volume', 6), ('Top Digital PCM Volume', 737),
+EARPIECE_CEILINGS = (('Top Analog PCM Volume', 6), ('Top Digital PCM Volume', 817),
                      ('Bottom Digital PCM Volume', 0))
 # Verified speaker-mode ceilings per protection stage (omamobile-speaker-protection).
 SPEAKER_CEILINGS = {
@@ -278,8 +278,9 @@ class VoiceAudio:
             lowest, highest = SPEAKER_FLOOR, min(int(match[1]), int(match[2]))
         else:
             stage = re.match(r'ok: stage ([^,]+),', status)
-            stage_ceiling = dict(SPEAKER_CEILINGS.get(stage[1] if stage else '', ())).get(names[0], 0)
-            lowest, highest = EARPIECE_FLOOR, min(EARPIECE_CEILINGS[1][1], stage_ceiling)
+            # stock's 0 dB; at c8 the stage's own ceiling, as the watchdog's
+            ceiling = {'media': EARPIECE_CEILINGS[1][1], 'c9': EARPIECE_CEILINGS[1][1], 'c8': 657}
+            lowest, highest = EARPIECE_FLOOR, ceiling.get(stage[1] if stage else '', 0)
         if highest <= lowest:
             raise RuntimeError('call volume refused: no range at this stage')
         level = max(lowest, min(highest, choose(levels[0], lowest, highest)))
