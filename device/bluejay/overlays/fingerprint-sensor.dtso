@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Bring-up only: enable the Goodix fingerprint sensor's node, which the
+ * kernel's gs101-bluejay.dts ships disabled. Not in DTB_OVERLAYS: apply it
+ * only to a test image. A path, not a label, so the base DTB needs no
+ * __symbols__.
+ */
+/dts-v1/;
+/plugin/;
+
+&{/fingerprint} {
+	status = "okay";
+};
