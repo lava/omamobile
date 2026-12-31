@@ -1149,6 +1149,50 @@ Item {
       verify(bottomOf("lockPinField") <= topOf("lockKeypad"), "the field is above the pad")
     }
 
+    // Patch 0057: a phone that asks for it (OMAMOBILE_LOCK_PIN_OVER_SENSOR=1)
+    // gives the PIN pad the whole screen, over the sensor, and has the
+    // fingerprint plugin set the sensor aside while the PIN view is up.
+    function asides() {
+      return Quickshell.executed.filter(function(a) { return a.indexOf("pinPad") >= 0 })
+        .map(function(a) { return a[a.length - 1] })
+    }
+    function test_pin_view_over_the_sensor() {
+      if (harness.view.pinOverSensor === undefined) skip("this family has no patch 0057")
+      harness.width = 360
+      harness.height = 800
+      Quickshell.executed = []
+      aroundSensor()
+      setSensor(JSON.stringify({ op: "idle", x: 540, y: 1715, r: 115, w: 1080, h: 2400 }))
+      settle()
+      toPin()
+      var before = one("lockKeypad").height
+      compare(asides(), [], "without the setting the sensor stays on")
+      show()
+      Quickshell.vars = Object.assign({}, Quickshell.vars, { OMAMOBILE_LOCK_PIN_OVER_SENSOR: "1" })
+      settle()
+      var top = 800 * (1715 - 115) / 2400
+      verify(bottomOf("lockGlanceHint") <= top, "the glance still leaves the sensor clear")
+      compare(asides(), [], "and the glance leaves it on")
+      toPin()
+      compare(asides(), ["1"], "the PIN view sets it aside")
+      verify(bottomOf("lockKeypad") > top, "the pad uses the sensor's part")
+      verify(one("lockKeypad").height >= before, "and is no smaller")
+      compare(one("keypadFingerprintHint").visible, false, "nothing asks for a finger")
+      verify(topOf("lockEmergencyCall") >= bottomOf("lockKeypad"), "emergency call is below the pad")
+      verify(bottomOf("lockEmergencyCall") <= 800, "and on the screen")
+      verify(topOf("lockPinField") >= bottomOf("lockPinClock"), "the field is below the small clock")
+      wait(5200)
+      compare(asides(), ["1", "1"], "said again while it is up")
+      show()
+      compare(asides(), ["1", "1", "0"], "the glance gives the sensor back")
+      toPin()
+      harness.view.destroy()
+      wait(50)
+      compare(asides(), ["1", "1", "0", "1", "0"], "and so does the lock's end")
+      harness.view = createTemporaryObject(lockComponent, harness)
+      Quickshell.executed = []
+    }
+
     // Without the setting the bridge's file is not read and nothing moves,
     // on a wide screen or a narrow one.
     function test_without_the_setting_is_laid_out_as_before_data() {
