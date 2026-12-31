@@ -56,7 +56,7 @@ if [[ -f ../omamobile-device-raven/vendor/systemd/sleep.conf.d/10-omamobile.conf
   pass "the sleep drop-in matches the raven package (gs101)"
 fi
 grep -q 'omamobile-keyring' PKGBUILD || fail "pacman needs omamobile-keyring"
-grep -q '^provides=(omamobile-device)$' PKGBUILD || fail "the package provides omamobile-device"
+grep -q '^provides=(omamobile-device omamobile-modem-policy omamobile-sitd-policy)$' PKGBUILD || fail "the package provides omamobile-device and the modem policies"
 grep -q '^conflicts=(omamobile-device)$' PKGBUILD || fail "the package conflicts with every other device package"
 grep -q '^install=omamobile-device-bluejay.install$' PKGBUILD \
   || fail "the pacman install script is not named"
@@ -113,12 +113,16 @@ grep -q '^AllowHibernation=no$' "$sleep" || fail "there is no swap to hibernate 
 grep -q '^PACKAGE=omamobile-device-bluejay$' "$tmp/root/usr/share/omamobile/device.conf" \
   || fail "the installed descriptor is bluejay"
 units=$(cd "$tmp/root/usr/lib/systemd/system" && find . ! -type d | sort | tr '\n' ' ')
-[[ $units == "./omamobile-camera.service ./omamobile-camera.timer ./timers.target.wants/omamobile-camera.timer " ]] \
-  || fail "the camera's are the only system units: $units"
+[[ $units == "./omamobile-camera.service ./omamobile-camera.timer ./omamobile-sit-data.service.d/20-cp-online.conf ./omamobile-sitd.service.d/10-device-modem.conf ./omamobile-sitd.service.d/20-cp-online.conf ./timers.target.wants/omamobile-camera.timer " ]] \
+  || fail "the camera's units and the modem's drop-ins are the only system units: $units"
 policy="$tmp/root/usr/lib/modprobe.d/omamobile-bluejay.conf"
 camera="$tmp/root/usr/lib/modprobe.d/omamobile-camera.conf"
 display="$tmp/root/usr/lib/modprobe.d/omamobile-display.conf"
-[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera"$'\n'"$display" ]] || fail "three modprobe policies"
+modem="$tmp/root/usr/lib/modprobe.d/omamobile-modem.conf"
+[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera"$'\n'"$display"$'\n'"$modem" ]] || fail "four modprobe policies"
+for m in pcie_gs201_cp cpif shm_ipc boot_device_spi; do
+  grep -qx "blacklist $m" "$modem" || fail "$m only loads from the modem's guarded start"
+done
 grep -qx 'options gs_dsim_cmd allow_tx=1' "$display" || fail "the panel takes brightness commands"
 grep -q 'chgrp video /sys%p/bl_power' "$tmp/root/usr/lib/udev/rules.d/20-omamobile-display.rules" \
   || fail "the user may switch the panel off"

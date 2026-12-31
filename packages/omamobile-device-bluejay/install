@@ -30,6 +30,12 @@ install -Dm644 vendor/modprobe.d/omamobile-display.conf \
   "$destination/usr/lib/modprobe.d/omamobile-display.conf"
 install -Dm644 vendor/modprobe.d/omamobile-camera.conf \
   "$destination/usr/lib/modprobe.d/omamobile-camera.conf"
+install -Dm644 vendor/modprobe.d/omamobile-modem.conf \
+  "$destination/usr/lib/modprobe.d/omamobile-modem.conf"
+for unit in omamobile-sitd.service.d/10-device-modem.conf omamobile-sitd.service.d/20-cp-online.conf \
+  omamobile-sit-data.service.d/20-cp-online.conf; do
+  install -Dm644 "vendor/systemd/system/$unit" "$destination/usr/lib/systemd/system/$unit"
+done
 install -Dm755 bin/omamobile-camera-start "$destination/usr/bin/omamobile-camera-start"
 for unit in omamobile-camera.service omamobile-camera.timer; do
   install -Dm644 "vendor/systemd/system/$unit" "$destination/usr/lib/systemd/system/$unit"
