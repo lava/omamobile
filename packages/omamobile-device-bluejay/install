@@ -34,6 +34,13 @@ install -Dm644 vendor/omamobile/modem-sit.conf.d/50-bluejay.conf \
   "$destination/usr/lib/omamobile/modem-sit.conf.d/50-bluejay.conf"
 install -Dm644 vendor/modprobe.d/omamobile-modem.conf \
   "$destination/usr/lib/modprobe.d/omamobile-modem.conf"
+install -Dm644 vendor/modprobe.d/omamobile-fingerprint.conf \
+  "$destination/usr/lib/modprobe.d/omamobile-fingerprint.conf"
+install -Dm644 vendor/shell-env.d/70-bluejay.conf \
+  "$destination/usr/lib/omamobile/shell-env.d/70-bluejay.conf"
+# omamobile-fp waits for the owner's RPMB consent, whatever its version
+install -Dm644 vendor/systemd/system/omamobile-fp.service.d/10-rpmb-consent.conf \
+  "$destination/usr/lib/systemd/system/omamobile-fp.service.d/10-rpmb-consent.conf"
 for unit in omamobile-sitd.service.d/10-device-modem.conf omamobile-sitd.service.d/20-cp-online.conf \
   omamobile-sit-data.service.d/20-cp-online.conf; do
   install -Dm644 "vendor/systemd/system/$unit" "$destination/usr/lib/systemd/system/$unit"

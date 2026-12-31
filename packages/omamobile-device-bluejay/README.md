@@ -16,6 +16,9 @@ Omarchy Mobile's first userspace package for the Google Pixel 6a (codename bluej
 | `vendor/modprobe.d/omamobile-modem.conf` | `/usr/lib/modprobe.d` | The modem's drivers never load at boot; only `omamobile-modem.service`'s guarded start loads them. Nothing here enables that unit |
 | `vendor/systemd/system/omamobile-sitd.service.d/`, `omamobile-sit-data.service.d/` | `/usr/lib/systemd/system` | The phone service starts the modem first and waits until it is online; mobile data is skipped without a modem. Same files as the Pixel 7a package |
 | `vendor/omamobile/modem-sit.conf.d/50-bluejay.conf` | `/usr/lib/omamobile/modem-sit.conf.d` | The radio is switched on through SIT: after `AT+CFUN=1` this modem never searches |
+| `vendor/modprobe.d/omamobile-fingerprint.conf` | `/usr/lib/modprobe.d` | Keeps `sg` and `goodix_fp` from autoloading; only `omamobile-fp` loads them |
+| `vendor/systemd/system/omamobile-fp.service.d/10-rpmb-consent.conf` | `/usr/lib/systemd/system` | systemd skips `omamobile-fp` until the owner has given consent for its permanent first write to the RPMB, whichever `omamobile-fingerprint` is installed |
+| `vendor/shell-env.d/70-bluejay.conf` | `/usr/lib/omamobile/shell-env.d` | Keeps the keypad and emergency button clear of the fingerprint sensor when the bridge supplies its position. Same setting as the Pixel 7a package |
 | `vendor/NetworkManager/conf.d/10-omamobile-usb.conf` | `/usr/lib/NetworkManager/conf.d` | Keeps NetworkManager off that link |
 | `etc/omamobile-mirrorlist` | `/etc/pacman.d/omamobile-mirrorlist` | Where pacman finds the `[omamobile]` repository. Same file as the Pixel 7 Pro package |
 | `omamobile-device-bluejay.install` | pacman hook | Adds `[omamobile]` to `pacman.conf` before `[omarchy]`, once. Same script as the Pixel 7 Pro package |

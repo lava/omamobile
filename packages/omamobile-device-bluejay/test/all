@@ -113,13 +113,40 @@ grep -q '^AllowHibernation=no$' "$sleep" || fail "there is no swap to hibernate 
 grep -q '^PACKAGE=omamobile-device-bluejay$' "$tmp/root/usr/share/omamobile/device.conf" \
   || fail "the installed descriptor is bluejay"
 units=$(cd "$tmp/root/usr/lib/systemd/system" && find . ! -type d | sort | tr '\n' ' ')
-[[ $units == "./omamobile-camera.service ./omamobile-camera.timer ./omamobile-sit-data.service.d/20-cp-online.conf ./omamobile-sitd.service.d/10-device-modem.conf ./omamobile-sitd.service.d/20-cp-online.conf ./timers.target.wants/omamobile-camera.timer " ]] \
-  || fail "the camera's units and the modem's drop-ins are the only system units: $units"
+[[ $units == "./omamobile-camera.service ./omamobile-camera.timer ./omamobile-fp.service.d/10-rpmb-consent.conf ./omamobile-sit-data.service.d/20-cp-online.conf ./omamobile-sitd.service.d/10-device-modem.conf ./omamobile-sitd.service.d/20-cp-online.conf ./timers.target.wants/omamobile-camera.timer " ]] \
+  || fail "the camera's units and the fingerprint's and modem's drop-ins are the only system units: $units"
 policy="$tmp/root/usr/lib/modprobe.d/omamobile-bluejay.conf"
 camera="$tmp/root/usr/lib/modprobe.d/omamobile-camera.conf"
 display="$tmp/root/usr/lib/modprobe.d/omamobile-display.conf"
+finger="$tmp/root/usr/lib/modprobe.d/omamobile-fingerprint.conf"
 modem="$tmp/root/usr/lib/modprobe.d/omamobile-modem.conf"
-[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera"$'\n'"$display"$'\n'"$modem" ]] || fail "four modprobe policies"
+[[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera"$'\n'"$display"$'\n'"$finger"$'\n'"$modem" ]] || fail "five modprobe policies"
+[[ $(grep -v '^#' "$finger") == "blacklist sg"$'\n'"blacklist goodix_fp" ]] ||
+  fail "only omamobile-fp loads the sensor's driver and SCSI generic"
+grep -qx 'OMAMOBILE_LOCK_AROUND_SENSOR=1' "$tmp/root/usr/lib/omamobile/shell-env.d/70-bluejay.conf" ||
+  fail "the shell lays out the PIN view around the fingerprint sensor"
+# omamobile-fp's first start can't be undone: systemd skips it without the
+# owner's consent file, whichever omamobile-fingerprint is installed.
+fpd="$tmp/root/usr/lib/systemd/system/omamobile-fp.service.d/10-rpmb-consent.conf"
+consent=/var/lib/omamobile-fp/rpmb-consent
+[[ $(grep -v '^#' "$fpd") == "[Unit]"$'\n'"ConditionPathExists=$consent"$'\n'"ConditionPathIsSymbolicLink=!$consent"$'\n'"ConditionPathIsDirectory=!$consent" ]] ||
+  fail "omamobile-fp needs the owner's consent file"
+grep -rlF rpmb-consent "$tmp/root" omamobile-device-bluejay.install | grep -vFx "$fpd" >/dev/null &&
+  fail "nothing else in the package names the consent file, so nothing here can write it"
+if command -v systemd-analyze >/dev/null; then
+  conditions() { # $1 the consent file to look at: do the drop-in's conditions pass?
+    local c; mapfile -t c < <(sed -n "s#$consent#$1#; /^Condition/p" "$fpd")
+    systemd-analyze condition "${c[@]}" >/dev/null 2>&1
+  }
+  if systemd-analyze condition 'ConditionPathExists=/' >/dev/null 2>&1; then
+    c=$tmp/consent
+    conditions "$c" && fail "without consent systemd skips omamobile-fp"
+    ln -s /etc/hostname "$c"; conditions "$c" && fail "a link is no consent"
+    rm "$c"; mkdir "$c"; conditions "$c" && fail "a directory is no consent"
+    rmdir "$c"; echo yes > "$c"; conditions "$c" || fail "with consent systemd starts omamobile-fp"
+    pass "systemd itself skips omamobile-fp without the owner's consent"
+  fi
+fi
 grep -qx "radio = sit" "$tmp/root/usr/lib/omamobile/modem-sit.conf.d/50-bluejay.conf" || fail "the radio goes on through SIT"
 grep -qx "card = auto" "$tmp/root/usr/lib/omamobile/modem-sit.conf.d/50-bluejay.conf" || fail "calls have audio"
 for m in pcie_gs201_cp cpif shm_ipc boot_device_spi; do
