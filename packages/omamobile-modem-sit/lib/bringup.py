@@ -129,6 +129,17 @@ def sit_radio_on(client):
     print('radio on through SIT', flush=True)
 
 
+def sms_room(client):
+    """SEND_SMS_MEM_STATUS 1. A refusal is only logged: right after
+    registration a Pixel 6a's modem answered error 1."""
+    try:
+        client.request(0x010a, struct.pack('<I', 1))
+        return True
+    except (ModemError, TimeoutError) as error:
+        print('Room for texts not taken by the modem:', error, flush=True)
+        return False
+
+
 # AOSP RIL_AppState values that need the user (start-up never sends a PIN):
 # PIN, PUK and subscription personalisation (a network lock).
 LOCKS = {2: 'PIN', 3: 'PUK', 4: 'network'}
@@ -442,9 +453,16 @@ def start(service, settings, stopped=lambda: False):
     else:
         already_on = level == 1
         print(f'Startup: radio state {level} ({"on: no radio cycle" if already_on else "off"})', flush=True)
+    through_sit = net.get('radio', 'at').strip().lower()
+    if through_sit not in ('at', 'sit'):
+        raise ValueError('[network] radio must be at or sit')
+    through_sit = through_sit == 'sit'
+    registered_already = through_sit and packet_registered(client.request(0x0701))
     # Attaching on the IMS APN: ask for the P-CSCF in the attach, as stock does
     # for an IMS APN, since that bearer is the one IMS then uses.
-    if attach_none:
+    if registered_already:
+        print('Startup: already registered; the attach settings are not sent again', flush=True)
+    elif attach_none:
         print('initial attach APN not sent (attach_apn = none): the modem attaches '
               'with its carrier profile', flush=True)
     elif attach_apn:
@@ -457,7 +475,7 @@ def start(service, settings, stopped=lambda: False):
     if profiles and profiles[0].ident == 0 and profiles[0].apn != apn:
         print('data profile 0 from the profile lines, with another APN than the internet APN '
               '(the internet bearer uses the internet APN)', flush=True)
-    if profiles:
+    if profiles and not registered_already:
         provision_profiles(client, profiles)
     lte = net.get('nr', 'off') == 'off'
     nr_after_radio = False
@@ -519,11 +537,7 @@ def start(service, settings, stopped=lambda: False):
                       "modem seen (if sitd started after CP ONLINE, it may have missed the modem's "
                       'one-shot carrier-config window; reboot so sitd starts with the modem)',
                       flush=True)
-    through_sit = net.get('radio', 'at').strip().lower()
-    if through_sit not in ('at', 'sit'):
-        raise ValueError('[network] radio must be at or sit')
-    through_sit = through_sit == 'sit'
-    if through_sit and not packet_registered(client.request(0x0701)):
+    if through_sit and not registered_already:
         # Also with the radio already on: CFUN 1 says nothing about whether
         # this modem searches.
         sit_radio_on(client)
@@ -576,7 +590,7 @@ def start(service, settings, stopped=lambda: False):
     if through_sit:
         # Stock's BuildSmsMemoryStatus at radio on: room for texts. The
         # Pixel 6 Pro's modem held every text until it was told.
-        client.request(0x010a, struct.pack('<I', 1))
+        sms_room(client)
     data_snapshot(client, 'at registration')
     attach = None
     if attach_none:
