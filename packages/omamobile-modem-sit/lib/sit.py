@@ -6,8 +6,8 @@ Every request goes through two guards: a fixed allow-list of the requests
 this stack sends (each one used on this phone with its stock layout), and
 the do-not-send list of device/cheetah/MODEM-SIT-RESEARCH.md section 5 (NV,
 identity, carrier lock, AT forwarding, VSIM and satellite), so an edit to
-the allow-list can't let one of those through. Dial and outgoing SMS are
-refused unless the owner was opened for them. SIM_IO is refused too,
+the allow-list can't let one of those through. Dial, outgoing SMS and the
+SIM PIN are refused unless the owner was opened for them. SIM_IO is refused too,
 except the read-only ISIM EF_PCSCF read of isim.py, checked byte by byte.
 """
 from collections import deque
@@ -32,6 +32,9 @@ ALLOWED = {0x0000, 0x0102, 0x0108, 0x0200, 0x0400, 0x0600, 0x0601, 0x0602, 0x060
            0x0d38, 0x0d39, 0x0d3a}
 SMS = {0x0d1b}                              # AIMS_SEND_SMS
 CALLS = {0x0d00, 0x0d02, 0x0d03, 0x0d0a}    # AIMS_DIAL, _ANSWER, _HANGUP, _SEND_DTMF
+# VERIFY_SIM_PIN only, for sim_pin.py: never a PUK, PIN2, a PIN change or the
+# lock itself (CHG_SIM_PIN* and SET_FACILITY_LOCK are on the do-not-send list).
+PIN = {0x0201}
 
 # The research note's do-not-send list, by name, plus the VSIM (0x0e) and
 # satellite (0x13) families.
@@ -65,7 +68,7 @@ class ModemError(RuntimeError):
 MANIFEST = 0x4600
 
 
-def check(ident, *, sms=False, calls=False, manifest=False, isim_pcscf=False, payload=b''):
+def check(ident, *, sms=False, calls=False, manifest=False, isim_pcscf=False, pin=False, payload=b''):
     if manifest and ident == MANIFEST:
         return
     # SIM_IO (0x0208) is outside the allow-list; the one exception, for an
@@ -78,17 +81,19 @@ def check(ident, *, sms=False, calls=False, manifest=False, isim_pcscf=False, pa
         return
     if ident in DENIED or (ident >> 8) in DENIED_FAMILIES:
         raise ValueError('request on the do-not-send list')
-    if not (ident in ALLOWED or (sms and ident in SMS) or (calls and ident in CALLS)):
+    if not (ident in ALLOWED or (sms and ident in SMS) or (calls and ident in CALLS) or
+            (pin and ident in PIN)):
         raise ValueError('request outside the allow-list')
 
 
 class Sit:
     def __init__(self, *, allow_sms=False, allow_calls=False, allow_manifest=False,
-                 allow_isim_pcscf=False, device=None):
+                 allow_isim_pcscf=False, allow_pin=False, device=None):
         self.allow_sms = allow_sms
         self.allow_calls = allow_calls
         self.allow_manifest = allow_manifest
         self.allow_isim_pcscf = allow_isim_pcscf
+        self.allow_pin = allow_pin
         run_dir()
         self.lock = os.open(RUN / 'ipc0.lock', os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o600)
         try:
@@ -136,7 +141,8 @@ class Sit:
         check(ident, sms=getattr(self, 'allow_sms', False),
               calls=getattr(self, 'allow_calls', False),
               manifest=manifest_reply and getattr(self, 'allow_manifest', False),
-              isim_pcscf=getattr(self, 'allow_isim_pcscf', False), payload=payload)
+              isim_pcscf=getattr(self, 'allow_isim_pcscf', False),
+              pin=getattr(self, 'allow_pin', False), payload=payload)
         self.token = (self.token + 1) & 0xffffffff
         data = struct.pack('<BBHHIBB', 0, 0, ident, 12 + len(payload), self.token, 0, 0) + payload
         if os.write(self.fd, data) != len(data):

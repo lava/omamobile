@@ -3,7 +3,7 @@
 owner. This order registered on LTE with IMS voice and SMS on this phone:
 
   1. wait for the USIM application to be READY (type 2, state 5); a PIN,
-     PUK or network lock ends start-up at once (no PIN entry here);
+     PUK or network lock ends start-up at once (start-up never sends a PIN);
   2. the carrier's settings: [network] apn, attach_apn, ims_apn, ims_first
      and internet_cid when typed, else the SIM's own (GET_IMSI's home
      network code looked up in the carrier overrides and database,
@@ -105,11 +105,11 @@ def sim_ready(payload):
         for i in range(3, 3 + payload[2] * 63, 63))
 
 
-# AOSP RIL_AppState values that need the user (the RIL has no PIN entry):
+# AOSP RIL_AppState values that need the user (start-up never sends a PIN):
 # PIN, PUK and subscription personalisation (a network lock).
 LOCKS = {2: 'PIN', 3: 'PUK', 4: 'network'}
 LOCK_ADVICE = {
-    'PIN': 'the SIM PIN lock is on; the RIL has no PIN entry: turn the lock off in another phone',
+    'PIN': 'the SIM PIN lock is on: enter it first (omamobile-sitd --sim-pin), or turn the lock off in another phone',
     'PUK': 'the SIM is PUK-blocked: unblock it with the carrier\'s PUK in another phone; never guess PUKs',
     'network': 'the SIM is network-locked (subscription lock): ask the carrier, or use another SIM',
 }
@@ -374,8 +374,8 @@ def start(service, settings, stopped=lambda: False):
         elif locked is None or locked[0] != lock:
             locked = (lock, time.monotonic())
         elif time.monotonic() - locked[1] >= LOCK_GRACE:
-            # Nothing is ever sent to unlock it: no PIN or PUK request is on
-            # the allow-list, so a wrong guess can't use up a retry.
+            # Nothing is ever sent to unlock it: start-up isn't opened for the
+            # PIN request, so a wrong guess can't use up a retry.
             raise RuntimeError('SIM not usable: ' + LOCK_ADVICE[lock])
         return ready
     service.stage('sim')

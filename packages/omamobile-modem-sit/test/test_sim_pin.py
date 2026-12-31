@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+import struct
+import unittest
+
+import env  # noqa: F401
+import sim_pin
+import sit
+
+AID = bytes(range(0x10, 0x20))
+
+
+class Card:
+    """A made-up SIM: PIN 2468, and what each request did."""
+    def __init__(self, state=2, tries=3, eid=0, card=1, extension=True, answer=None):
+        self.state, self.tries, self.eid, self.card = state, tries, eid, card
+        self.extension, self.answer, self.sent = extension, answer, []
+
+    def request(self, ident, payload=b'', timeout=5):
+        if ident == 0x0200:
+            app = bytearray(63)
+            app[0], app[1], app[3], app[59], app[60] = 2, self.state, 16, self.tries, 10
+            app[4:20] = AID
+            other = bytearray(63)
+            other[1] = 2
+            ext = bytearray(64)
+            ext[47] = self.eid
+            return bytes([self.card, 0, 2]) + bytes(other) + bytes(app) + (bytes(ext) if self.extension else b'')
+        assert ident == 0x0201
+        self.sent.append(payload)
+        if self.answer:
+            raise self.answer
+        if payload[1:1 + payload[0]] == b'2468':
+            self.state = 5
+            return struct.pack('<I', 3)
+        self.tries -= 1
+        raise sit.ModemError(3, struct.pack('<I', self.tries))
+
+
+class SimPin(unittest.TestCase):
+    def test_right_pin_is_sent_once_with_stocks_layout(self):
+        card = Card()
+        self.assertEqual(sim_pin.tries_left(card), 3)
+        sim_pin.verify(card, '2468')
+        self.assertEqual(card.sent, [b'\x04' + b'2468\0\0\0\0' + b'\x10' + AID])
+        self.assertEqual(12 + len(card.sent[0]), 38)
+
+    def test_wrong_pin_is_never_retried_or_shown(self):
+        card = Card()
+        with self.assertRaisesRegex(RuntimeError, 'Wrong SIM PIN; 2 tries left') as caught:
+            sim_pin.verify(card, '1357')
+        self.assertEqual(len(card.sent), 1)
+        self.assertNotIn('1357', str(caught.exception))
+
+    def test_nothing_is_sent_when_it_must_not_be(self):
+        for card, why in ((Card(eid=16), 'built-in eSIM'), (Card(extension=False), 'which slot'),
+                          (Card(tries=1), 'One PIN try left'), (Card(state=5), 'it is ready'),
+                          (Card(state=3), 'not asking'), (Card(card=0), 'No SIM card')):
+            with self.subTest(why), self.assertRaisesRegex(RuntimeError, why):
+                sim_pin.verify(card, '2468')
+            self.assertEqual(card.sent, [])
+
+    def test_malformed_pins_are_refused_here(self):
+        for pin in ('', '123', '123456789', '12a4', '12 4', None, '\u0661\u0662\u0663\u0664'):
+            card = Card()
+            with self.subTest(pin), self.assertRaises(ValueError):
+                sim_pin.verify(card, pin)
+            self.assertEqual(card.sent, [])
+
+    def test_other_failures(self):
+        for answer, why in ((TimeoutError(), 'unknown'), (sit.ModemError(2, b''), 'error 2')):
+            card = Card(answer=answer)
+            with self.assertRaisesRegex(RuntimeError, why):
+                sim_pin.verify(card, '2468')
+            self.assertEqual(len(card.sent), 1)
+
+    def test_the_request_needs_its_own_permission(self):
+        with self.assertRaises(ValueError):
+            sit.check(0x0201)
+        with self.assertRaises(ValueError):
+            sit.check(0x0201, sms=True, calls=True)
+        sit.check(0x0201, pin=True)
+        for ident, name in sit.NAMES.items():
+            if name in ('VERIFY_SIM_PUK', 'VERIFY_SIM_PIN2', 'CHG_SIM_PIN', 'SET_FACILITY_LOCK'):
+                with self.assertRaises(ValueError):
+                    sit.check(ident, pin=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

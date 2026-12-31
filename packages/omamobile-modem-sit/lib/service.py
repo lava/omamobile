@@ -38,6 +38,7 @@ import socket
 import sqlite3
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -155,8 +156,8 @@ def sim_status(payload):
     status = dict(state=APP_STATES.get(app[1], 'unknown'))
     if status['state'] in ('pin', 'puk', 'ready'):
         # PIN1 state (+57, AOSP RIL_PinState): whether the SIM asks for its
-        # PIN at power-on. The RIL has no PIN entry, so "on" means the SIM
-        # works here only once the lock is turned off in another phone.
+        # PIN at power-on. Start-up never sends one, so "on" means the SIM only
+        # works after omamobile-sitd --sim-pin, or with the lock turned off.
         status.update(pin_retries=app[59], puk_retries=app[60],
                       pin_lock={1: 'on', 2: 'on', 3: 'off', 4: 'on', 5: 'on'}.get(app[57], 'unknown'))
     return status
@@ -1252,10 +1253,30 @@ def probe():
         raise SystemExit(1)
 
 
+def enter_sim_pin():
+    # From the terminal, never the command line (it would stay in the shell's
+    # history); nothing prints or logs it.
+    import getpass
+    import sim_pin
+    if not sys.stdin.isatty():
+        raise SystemExit('Type the PIN at a terminal: omamobile-sitd --sim-pin')
+    client = Sit(allow_pin=True)
+    try:
+        print('Card in the tray,', sim_pin.tries_left(client), 'PIN tries left. One try is sent.', flush=True)
+        sim_pin.verify(client, getpass.getpass('SIM PIN: '))
+        print('SIM unlocked', flush=True)
+    except (RuntimeError, ValueError, TimeoutError) as error:
+        raise SystemExit(str(error)) from None
+    finally:
+        client.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description='Omamobile SIT RIL: calls, SMS and data registration')
     parser.add_argument('--bringup', action='store_true', help='register a freshly booted CP first')
     parser.add_argument('--probe', action='store_true', help='read-only status queries, then exit')
+    parser.add_argument('--sim-pin', action='store_true',
+                        help='ask for the SIM PIN, send it once, then exit (before the service starts)')
     args = parser.parse_args()
     os.umask(0o077)
     settings = paths.config()
@@ -1265,6 +1286,8 @@ def main():
         raise SystemExit('CP is not ONLINE: start omamobile-modem.service first')
     if args.probe:
         return probe()
+    if args.sim_pin:
+        return enter_sim_pin()
     client = Sit(allow_sms=True, allow_calls=True,
                  allow_manifest=bool(settings['network'].get('carrier_manifest', '').strip()),
                  allow_isim_pcscf=settings['network'].getboolean('ims_pcscf_from_isim', True))
