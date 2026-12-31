@@ -34,7 +34,8 @@ post_upgrade() {
     echo "omamobile-fingerprint: fingerprint already ran on this phone: RPMB consent carried over ($st/rpmb-consent)"
   elif # The S20 FE's r8q runner has its own opt-in (/etc/omamobile/fp-qsee-enable)
        # and never reads rpmb-consent, so the hint would point its owner at the wrong file.
-       [[ ! -e $st/rpmb-consent ]] && ! grep -qx 'device=r8q' <<<"$fp_paths" &&
+       # A board the runner doesn't know never starts: consent would not help it.
+       [[ ! -e $st/rpmb-consent ]] && ! grep -qxE 'device=(r8q|unknown)' <<<"$fp_paths" &&
        [[ $(sed -n 's/^auto_start=//p' <<<"$fp_paths") != 1 ]]; then
     echo "omamobile-fingerprint: omamobile-fp now waits for RPMB consent; to allow the (permanent) writes:"
     echo "  /usr/lib/omamobile-fp/omamobile-fp-ctl consent --i-understand-rpmb-is-permanent"

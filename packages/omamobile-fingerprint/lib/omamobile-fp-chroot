@@ -4,6 +4,10 @@
 # (7 Pro, 9a, 8 Pro, 10a, 7; the case below) in a minimal chroot (device/cheetah/FINGERPRINT-RESEARCH.md, section 4;
 # bring-up runbook in FINGERPRINT-PLAN.md).
 #
+#   omamobile-fp-chroot admitted         whether this phone may start: a board
+#                                        the runner knows, with consent where
+#                                        it needs one. The unit's ExecCondition,
+#                                        before its first module load
 #   omamobile-fp-chroot check            preconditions only; changes nothing
 #   omamobile-fp-chroot paths            the device and paths in use; read-only
 #   omamobile-fp-chroot preflight        the safety checks a start runs before
@@ -39,8 +43,8 @@
 # the RPMB, so:
 #   - consent: the RPMB writes are permanent and shared with the stock OS.
 #     Only the boards with AUTO_START=1 (from the phone's own compatible,
-#     BOARD below: the 7 Pro and the 9a) start on their own; every other board, and any board the
-#     runner doesn't know, starts nothing until root has said yes once with
+#     BOARD below: the 7 Pro and the 9a) start on their own; every other
+#     board starts nothing until root has said yes once with
 #     `/usr/lib/omamobile-fp/omamobile-fp-ctl consent --i-understand-rpmb-is-permanent`, which
 #     writes $STATE/rpmb-consent (an upgrade from before 0.1.28 where
 #     storageproxyd already ran writes it too: omamobile-fingerprint.install)
@@ -65,7 +69,12 @@
 #     storageproxyd and cleared once the stack runs. Found at the next boot,
 #     it means that start died on the way (Trusty halted, which also takes
 #     the AoC's sound and sensors with it), so that boot skips fingerprint
-#     once and the one after tries again.
+#     once and the one after tries again;
+#   - the board: one the runner doesn't know starts nothing, consent or not:
+#     another phone's settings could load the wrong app;
+#   - the sensor: the hal and bridge stages stop before preflight when
+#     /dev/goodix_fp isn't there after its driver's modprobe, so a kernel
+#     without the sensor never reaches storageproxyd.
 #
 # The overrides of the device, the state and the partitions' and markers'
 # paths (OMAMOBILE_FP_DEVICE, _STATE, _RUN, _SYSBLOCK, _DEVDIR, _MOUNTS,
@@ -104,18 +113,17 @@ BOARD=$(fp_device)
 DEVICE=$BOARD
 [[ ${OMAMOBILE_FP_TEST:-} == 1 ]] && DEVICE=${OMAMOBILE_FP_DEVICE:-$DEVICE}
 # Which boards start storageproxyd on their own, from BOARD: the 7 Pro and
-# the 9a only. Every other board, and an unknown one, needs root's RPMB
-# consent ($STATE/rpmb-consent, see the header).
+# the 9a only. Every other board needs root's RPMB consent
+# ($STATE/rpmb-consent, see the header).
 case $BOARD in
   cheetah|tegu) AUTO_START=1 ;;
   *) AUTO_START=0 ;;
 esac
-# A board the runner doesn't know keeps the old fallback to the 7 Pro's
-# settings (AUTO_START stays 0 for it).
-[[ $DEVICE == unknown ]] && DEVICE=cheetah
 # r8q (Samsung Galaxy S20 FE) uses its own QSEE-based runner; everything
 # else is the Pixel stack below.
 if [[ $DEVICE == r8q ]]; then
+  # its runner checks its own opt-in (/etc/omamobile/fp-qsee-enable)
+  [[ ${1:-} == admitted ]] && exit 0
   exec "$(dirname -- "${BASH_SOURCE[0]}")/omamobile-fp-chroot-r8q" "$@"
 fi
 # Our touchscreen driver's input device name (synaptics_tcm); panther's
@@ -173,7 +181,11 @@ case $DEVICE in
     PANEL=1344x2992 PANEL_HZ=120 PANEL_STATE="On: 1344x2992@120" LHBM_FIRST=1
     PANEL_NAME=google-hk3.20800a MAP_STORES=0
     TOUCH_NAME="SALIXP Touchscreen" ;;
-  *) echo "omamobile-fp: unknown device '$DEVICE' (cheetah, tegu, stallion, panther, husky)" >&2; exit 1 ;;
+  *)
+    echo "omamobile-fp: unknown device '$DEVICE' (cheetah, tegu, stallion, panther, husky)" >&2
+    # nothing runs here, with or without consent; paths only prints
+    [[ ${1:-} == paths ]] || exit 1
+    PANEL_NAME= MAP_STORES=0 ;;
 esac
 PANEL_NAME=${OMAMOBILE_FP_PANEL_NAME:-$PANEL_NAME}
 PROPS_DEVICE=${OMAMOBILE_FP_PROPS_DEVICE:-/usr/lib/omamobile-fp/props-$DEVICE.conf}
@@ -290,20 +302,27 @@ stop() {
   exit "$code"
 }
 
+# The lookups print what they find, or nothing, and return 0 either way:
+# under set -e, "x=$(lookup)" must not end the runner without a word.
 rpmb_sg() {
   local d
   for d in /sys/class/scsi_generic/sg*; do
     [[ -e $d/device ]] || continue
-    [[ $(basename "$(readlink -f "$d/device")") == *:$RPMB_LUN ]] && { basename "$d"; return; }
+    [[ $(basename "$(readlink -f "$d/device")") == *:$RPMB_LUN ]] && { basename "$d"; return 0; }
   done
+  return 0
 }
 
 touch_event() {
   local d
   for d in /sys/class/input/event*; do
-    [[ $(cat "$d/device/name" 2>/dev/null) == "$TOUCH_NAME" ]] && { basename "$d"; return; }
+    [[ $(cat "$d/device/name" 2>/dev/null) == "$TOUCH_NAME" ]] && { basename "$d"; return 0; }
   done
+  return 0
 }
+
+# The sensor's kernel side is there (the goodix_fp driver's node).
+sensor_ready() { [[ -c /dev/goodix_fp ]]; }
 
 check() {
   local ok=1 sg
@@ -313,7 +332,7 @@ check() {
     { say "no vendor image in $IMAGE (tools/extract-fingerprint-vendor)"; ok=0; }
   [[ -f $SHIM ]] || { say "no shim at $SHIM (fingerprint/Makefile)"; ok=0; }
   [[ -c /dev/trusty-ipc-dev0 ]] || { say "no /dev/trusty-ipc-dev0 (trusty_ipc loaded?)"; ok=0; }
-  [[ -c /dev/goodix_fp ]] || say "no /dev/goodix_fp: only stages before 'hal' can run"
+  sensor_ready || say "no /dev/goodix_fp: only stages before 'hal' can run"
   # trusty_apploader hands g7.app to Trusty in a dma-buf from this heap
   [[ -c /dev/dma_heap/system ]] ||
     say "no /dev/dma_heap/system (modprobe system_heap): only 'storage' can run"
@@ -505,7 +524,7 @@ tdp_guard() {
 preflight() {
   # First, before any copy, marker or proxy: a board off the automatic list
   # needs root's consent
-  [[ $AUTO_START == 1 ]] || [[ -f $CONSENT && ! -L $CONSENT ]] ||
+  consent_ok ||
     refuse no-consent "no RPMB consent ($CONSENT): fingerprint's secure storage writes the phone's RPMB, permanently, and shares it with the stock OS. To allow it, run as root: /usr/lib/omamobile-fp/omamobile-fp-ctl consent --i-understand-rpmb-is-permanent"
   if [[ -e $MARKER ]]; then
     die "secure storage already ran this boot ($(sed "s/ token .*//" "$MARKER" 2>/dev/null || true)): Trusty keeps its storage state until a reboot, and a second storage proxy in the same boot can crash it. Reboot to start fingerprint again"
@@ -530,6 +549,15 @@ preflight() {
     die "secure storage already ran this boot (another start got there first). Reboot to start fingerprint again"
   install -d -m 0700 "$STATE"
   echo "$boot $(date -Is 2>/dev/null || date)" > "$PENDING"
+}
+
+# The unit's ExecCondition: a board without consent is skipped, not failed,
+# and the desktop is told why. An unknown board has already exited above.
+admitted() {
+  consent_ok && return 0
+  off_reason no-consent
+  say "not admitted: no RPMB consent ($CONSENT)"
+  return 1
 }
 
 # Bind $1 onto $2 (created as a file or directory to match), optionally ro.
@@ -750,11 +778,15 @@ start() {
   if [[ -z ${OMAMOBILE_FP_IN_NS:-} ]]; then
     [[ -n $(rpmb_sg) ]] || modprobe sg || true
     [[ $stage == storage || -c /dev/dma_heap/system ]] || modprobe system_heap || true
-    [[ $stage == hal || $stage == bridge ]] && [[ ! -c /dev/goodix_fp ]] &&
+    [[ $stage == hal || $stage == bridge ]] && ! sensor_ready &&
       { modprobe goodix_fp || true; }
     udevadm settle -t 5 || true
   fi
   check
+  # Before preflight, and so before the storage proxy, not later at the HAL
+  if [[ -z ${OMAMOBILE_FP_IN_NS:-} && ( $stage == hal || $stage == bridge ) ]] && ! sensor_ready; then
+    die "no /dev/goodix_fp after modprobe goodix_fp: the '$stage' stage needs the sensor, so secure storage is not started for it"
+  fi
   sg=$(rpmb_sg)
   [[ $stage == storage || -c /dev/dma_heap/system ]] ||
     die "no /dev/dma_heap/system: trusty_apploader needs it"
@@ -882,6 +914,7 @@ run() {
 }
 
 case ${1:-} in
+  admitted) admitted ;;
   check) check ;;
   preflight) preflight ;;
   paths) printf '%s\n' "device=$DEVICE" "state=$STATE" "run=$RUN" "sysblock=$SYSBLOCK" "devdir=$DEVDIR" \
@@ -889,6 +922,6 @@ case ${1:-} in
   start) start "${2:-bridge}" ;;
   ns) shift; ns "$@" ;;
   run) shift; run "$@" ;;
-  *) echo "usage: omamobile-fp-chroot check | paths | preflight | start [storage|apploader|keys|hal|bridge] | ns CMD... | run CMD..." >&2
+  *) echo "usage: omamobile-fp-chroot admitted | check | paths | preflight | start [storage|apploader|keys|hal|bridge] | ns CMD... | run CMD..." >&2
      exit 2 ;;
 esac

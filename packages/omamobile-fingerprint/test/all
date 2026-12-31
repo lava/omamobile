@@ -107,8 +107,17 @@ test/preflight || fail "the runner's preflight"
 # start runs it before the namespace, for every stage
 sed -n '/^start() {/,/^}/p' lib/omamobile-fp-chroot | grep -c '^    preflight$' >/dev/null || fail "start runs preflight"
 # and preflight checks the RPMB consent before anything else
-[[ $(sed -n '/^preflight() {/,/^}/p' lib/omamobile-fp-chroot | grep -v '^ *#' | sed -n 2p) == '  [[ $AUTO_START == 1 ]] || [[ -f $CONSENT && ! -L $CONSENT ]] ||' ]] ||
+[[ $(sed -n '/^preflight() {/,/^}/p' lib/omamobile-fp-chroot | grep -v '^ *#' | sed -n 2p) == '  consent_ok ||' ]] ||
   fail "preflight checks the RPMB consent first"
+grep -cxF 'consent_ok() { [[ $AUTO_START == 1 ]] || [[ -f $CONSENT && ! -L $CONSENT ]]; }' lib/omamobile-fp-chroot >/dev/null ||
+  fail "consent is the automatic list or a real consent file, nothing else"
+# the unit asks the runner before it loads any module
+u=vendor/systemd/system/omamobile-fp.service
+[[ $(grep -m1 '^Exec' "$u") == 'ExecCondition=/usr/lib/omamobile-fp/omamobile-fp-chroot admitted' ]] ||
+  fail "the unit's first command is the runner's admitted"
+# hal and bridge stop without the sensor before preflight; so does nothing else
+awk '/^start\(\) \{/{f=1} f&&/no \/dev\/goodix_fp after modprobe/&&!s{s=NR} f&&/^    preflight$/&&!p{p=NR} f&&/^}/{exit} END{exit !(s && p && s < p)}' lib/omamobile-fp-chroot ||
+  fail "a missing sensor stops the start before preflight"
 # the outer start runs preflight before the namespace (exec unshare)
 awk '/^start\(\) \{/{f=1} f&&/^    preflight$/{p=NR} f&&/exec unshare/{u=NR} f&&/^}/{exit} END{exit !(p && u && p < u)}' lib/omamobile-fp-chroot ||
   fail "start runs preflight (the consent check) before unshare"

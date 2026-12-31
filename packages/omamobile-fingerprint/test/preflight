@@ -89,7 +89,7 @@ newboot() { rm -rf "$t/p/run"; mkdir -p "$t/p/run"; rm -f "$S/start-pending"; he
 marker=$t/p/run/omamobile-fp/storageproxyd-started
 S=$t/p/state
 # The board's own compatible (the automatic list reads it, not DEV); none
-# by default, so an unknown board that needs consent
+# by default, so an unknown board
 board() {
   case $1 in
     cheetah) printf 'google,gs201-cheetah\0google,gs201\0' ;; tegu) printf 'google,zumapro-tegu\0' ;;
@@ -278,8 +278,8 @@ phone; rm -f "$S/rpmb-consent"; board cheetah
 pf || { cat "$t/out"; fail "cheetah without consent: starts (automatic list)"; }
 phone; rm -f "$S/rpmb-consent"; head -c 512 /dev/urandom > "$S/tdp.img"; board tegu
 DEV=tegu pf || { cat "$t/out"; fail "tegu without consent: starts (automatic list)"; }
-# every other board, and an unknown one, needs it
-for d in husky stallion panther unknown; do
+# every other board needs it
+for d in husky stallion panther; do
   phone; rm -f "$S/rpmb-consent"; head -c 512 /dev/urandom > "$S/tdp.img"; board $d
   DEV=$d pf && fail "$d without consent: refused"
   grep -c 'no RPMB consent' "$t/out" >/dev/null || { cat "$t/out"; fail "$d without consent: says why"; }
@@ -289,7 +289,7 @@ done
 phone; rm -f "$S/rpmb-consent"; head -c 512 /dev/urandom > "$S/tdp.img"; board husky
 DEV=tegu pf && fail "OMAMOBILE_FP_DEVICE=tegu on a husky skips no consent"
 grep -c 'no RPMB consent' "$t/out" >/dev/null || { cat "$t/out"; fail "the overridden husky: says why"; }
-for d in cheetah:1 tegu:1 husky:0 stallion:0 panther:0 unknown:0; do
+for d in cheetah:1 tegu:1 husky:0 stallion:0 panther:0; do
   board "${d%:*}"
   out=$(OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths)
   grep -cx "auto_start=${d#*:}" <<<"$out" >/dev/null || fail "${d%:*}: auto_start=${d#*:}"
@@ -300,14 +300,34 @@ board husky
 grep -cx 'device=husky' <<<"$(OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths)" >/dev/null ||
   fail "the device comes from the compatible"
 board none
-grep -cx 'device=cheetah' <<<"$(OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths)" >/dev/null ||
-  fail "an unknown board keeps the 7 Pro's settings"
+# an unknown board starts nothing, not even with consent
+phone; [[ -f $S/rpmb-consent ]] || fail "the test phone has a consent file"
+for sub in admitted check preflight start; do
+  OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible OMAMOBILE_FP_STATE=$S OMAMOBILE_FP_RUN=$t/p/run/omamobile-fp \
+    OMAMOBILE_FP_UIDIR=$t/p/ui "$RUNNER" $sub > "$t/out" 2>&1 && fail "an unknown board: $sub is refused"
+  grep -c "unknown device 'unknown'" "$t/out" >/dev/null || { cat "$t/out"; fail "an unknown board: $sub says why"; }
+done
+[[ ! -e $marker && ! -e $S/start-pending && ! -e $t/p/debugfs.log ]] || fail "an unknown board: nothing read or marked"
+grep -cx 'device=unknown' <<<"$(OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths 2>/dev/null)" >/dev/null ||
+  fail "an unknown board: paths names it, and never another phone"
 # the compatible path is a test override too
 board tegu
-grep -cx 'auto_start=0' <<<"$(OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths)" >/dev/null ||
+grep -cx 'auto_start=0' <<<"$(OMAMOBILE_FP_COMPATIBLE=$t/compatible "$RUNNER" paths 2>/dev/null)" >/dev/null ||
   fail "OMAMOBILE_FP_COMPATIBLE needs OMAMOBILE_FP_TEST=1"
 board none
-pass "automatic start only on cheetah and tegu, from the compatible; husky, the 10a, the 7 and unknown boards need consent"
+pass "automatic start only on cheetah and tegu, from the compatible; husky, the 10a and the 7 need consent; an unknown board never starts"
+
+# The unit's ExecCondition
+adm() { OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/compatible OMAMOBILE_FP_STATE=$S OMAMOBILE_FP_UIDIR=$t/p/ui "$RUNNER" admitted > "$t/out" 2>&1; }
+phone; rm -f "$S/rpmb-consent"
+board cheetah; adm || fail "admitted: the 7 Pro without consent"
+board husky; adm && fail "admitted: husky without consent"
+[[ $(cat "$t/p/ui/off-reason" 2>/dev/null) == no-consent ]] || fail "admitted tells the desktop why"
+echo yes > "$S/rpmb-consent"; adm || fail "admitted: husky with consent"
+printf 'samsung,r8q\0' > "$t/compatible"; rm -f "$S/rpmb-consent"
+adm || { cat "$t/out"; fail "admitted leaves the S20 FE to its own opt-in"; }
+board none
+pass "the unit's ExecCondition admits only a known board with consent or on the automatic list"
 
 # The unit's start without consent: exits 0 before loading anything, and
 # tells the desktop why (the unit isn't failed at every boot)

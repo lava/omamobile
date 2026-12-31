@@ -26,6 +26,8 @@ ConditionPathExists=|/dev/trusty-ipc-dev0
 ConditionPathExists=|/dev/qseecom
 
 [Service]
+# A board that may not start is skipped here, before any module is loaded.
+ExecCondition=/usr/lib/omamobile-fp/omamobile-fp-chroot admitted
 # The sensor's rail is on pmic-2 (S2MPG13, bound through sec_acpm) and its
 # driver is goodix_fp; both are blacklisted from autoload, so load them
 # here. Loading before the regulator core's cleanup of unused rails (about
