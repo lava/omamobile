@@ -57,6 +57,10 @@ class CallAudioService:
         self.info = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML).interfaces[0]
         self.reg_id = connection.register_object(
             OBJECT_PATH, self.info, self._method_call, self._get_property, None)
+        # $RUNTIME_DIRECTORY/active exists while call audio runs: the volume
+        # keys look there instead of asking D-Bus at every press.
+        run = os.environ.get('RUNTIME_DIRECTORY')
+        self.active_file = os.path.join(run, 'active') if run else None
         self.link = sitd_link.SitdLink(socket_path, self._on_status, self._on_lost)
         self.link.start()
 
@@ -87,8 +91,23 @@ class CallAudioService:
             changed['MicState'] = mic
         self._emit_changed(changed)
 
+    def _mark_active(self, active):
+        if self.active_file is None:
+            return
+        try:
+            if active:
+                with open(self.active_file, 'w', encoding='ascii'):
+                    pass
+            else:
+                os.unlink(self.active_file)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            print(f'{self.active_file}: {type(error).__name__}', flush=True)
+
     def _on_status(self, status):
         audio = status.get('audio') or {}
+        self._mark_active(bool(audio.get('running')))
         if audio.get('running'):
             self._update_states(
                 mode=1,
@@ -99,6 +118,7 @@ class CallAudioService:
             self._update_states(mode=0, speaker=STATE_OFF, mic=STATE_ON)
 
     def _on_lost(self):
+        self._mark_active(False)
         self._update_states(mode=0, speaker=STATE_UNKNOWN, mic=STATE_UNKNOWN)
 
     def _get_property(self, _conn, _sender, _path, _iface, name):

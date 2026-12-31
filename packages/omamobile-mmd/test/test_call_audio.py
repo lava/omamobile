@@ -29,7 +29,7 @@ class CallAudioBridgeTests(unittest.TestCase):
         self.proc = subprocess.Popen(
             [sys.executable, CALL_AUDIO_BIN, '--socket', self.sitd.path,
              '--bus-address', self.bus.address],
-            cwd=self.tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            env=dict(os.environ, RUNTIME_DIRECTORY=self.tmp), cwd=self.tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
@@ -43,6 +43,18 @@ class CallAudioBridgeTests(unittest.TestCase):
             time.sleep(0.02)
         else:
             raise RuntimeError('omamobile-call-audio did not claim bus name')
+
+    def test_marks_running_call_audio_for_the_volume_keys(self):
+        active = os.path.join(self.tmp, 'active')
+        def settle(expected):
+            deadline = time.monotonic() + 5
+            while os.path.exists(active) != expected and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(os.path.exists(active), expected)
+        settle(True)
+        self.sitd.stop()
+        self.sitd = None
+        settle(False)
 
     def tearDown(self):
         if self.proc.poll() is None:

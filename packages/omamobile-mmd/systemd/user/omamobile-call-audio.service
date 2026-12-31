@@ -9,6 +9,7 @@ After=graphical-session.target
 
 [Service]
 ExecStart=/usr/bin/omamobile-call-audio
+RuntimeDirectory=omamobile-call-audio
 Restart=on-failure
 RestartSec=5
 
