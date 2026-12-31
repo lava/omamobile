@@ -127,3 +127,35 @@ class CarrierProfile(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LockOff(unittest.TestCase):
+    def modem(self, reply):
+        from unittest.mock import patch
+        import at
+        sent = []
+
+        def exchange(fd, command, timeout):
+            sent.append(command)
+            return command + '\r\r\n' + reply + '\r\n'
+        return at, sent, (patch.object(at, 'exchange', exchange), patch.object(at, 'open_channel', lambda _: -1),
+                          patch.object(at.os, 'close', lambda _: None))
+
+    def run_with(self, reply, call):
+        at, sent, patches = self.modem(reply)
+        with patches[0], patches[1], patches[2]:
+            return call(at), sent
+
+    def test_state(self):
+        for reply, state in (('+CLCK: 1\r\n\r\nOK', True), ('+CLCK: 0\r\n\r\nOK', False), ('ERROR', None)):
+            self.assertIs(self.run_with(reply, lambda at: at.sim_lock())[0], state)
+
+    def test_off_is_sent_once(self):
+        _, sent = self.run_with('OK', lambda at: at.sim_lock_off('2468'))
+        self.assertEqual(sent, ['AT+CLCK="SC",0,"2468"'])
+
+    def test_a_refusal_never_shows_the_pin(self):
+        for reply in ('+CME ERROR: 16', 'ERROR', ''):
+            with self.assertRaises(RuntimeError) as caught:
+                self.run_with(reply, lambda at: at.sim_lock_off('2468'))
+            self.assertNotIn('2468', str(caught.exception))

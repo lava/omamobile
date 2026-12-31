@@ -1258,10 +1258,11 @@ def probe():
         raise SystemExit(1)
 
 
-def enter_sim_pin():
+def enter_sim_pin(turn_off=False):
     # From the terminal, never the command line (it would stay in the shell's
     # history); nothing prints or logs it.
     import getpass
+    import at
     import sim_pin
     if not sys.stdin.isatty():
         raise SystemExit('Type the PIN at a terminal: omamobile-sitd --sim-pin')
@@ -1269,7 +1270,8 @@ def enter_sim_pin():
     client = Sit(allow_pin=True, allow_manifest=bool(setting))
     try:
         print('Card in the tray,', sim_pin.tries_left(client), 'PIN tries left. One try is sent.', flush=True)
-        sim_pin.verify(client, getpass.getpass('SIM PIN: '))
+        pin = getpass.getpass('SIM PIN: ')
+        sim_pin.verify(client, pin)
         print('SIM unlocked', flush=True)
         if setting:
             print("Loading the carrier's profile, up to a minute...", flush=True)
@@ -1280,6 +1282,13 @@ def enter_sim_pin():
                 print('Carrier profile: status', result[0], 'cause', result[1], flush=True)
                 paths.run_dir()
                 CARRIER_STATUS.write_text(json.dumps(result))
+        if turn_off:
+            # After the modem's one-time request above; the card has just
+            # accepted this PIN, so a typo never gets here.
+            at.sim_lock_off(pin)
+            if at.sim_lock() is not False:
+                raise RuntimeError('The modem took the request, but the PIN lock is still on')
+            print('PIN lock turned off: this SIM no longer asks for its PIN', flush=True)
     except (RuntimeError, ValueError, TimeoutError) as error:
         raise SystemExit(str(error)) from None
     finally:
@@ -1292,6 +1301,8 @@ def main():
     parser.add_argument('--probe', action='store_true', help='read-only status queries, then exit')
     parser.add_argument('--sim-pin', action='store_true',
                         help='ask for the SIM PIN, send it once, then exit (before the service starts)')
+    parser.add_argument('--sim-pin-off', action='store_true',
+                        help='as --sim-pin, then turn the PIN lock off so the SIM never asks again')
     args = parser.parse_args()
     os.umask(0o077)
     settings = paths.config()
@@ -1301,8 +1312,8 @@ def main():
         raise SystemExit('CP is not ONLINE: start omamobile-modem.service first')
     if args.probe:
         return probe()
-    if args.sim_pin:
-        return enter_sim_pin()
+    if args.sim_pin or args.sim_pin_off:
+        return enter_sim_pin(turn_off=args.sim_pin_off)
     client = Sit(allow_sms=True, allow_calls=True,
                  allow_manifest=bool(settings['network'].get('carrier_manifest', '').strip()),
                  allow_isim_pcscf=settings['network'].getboolean('ims_pcscf_from_isim', True))
