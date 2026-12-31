@@ -71,7 +71,7 @@ profile_lists() {
     modem)
       VENDOR_BINS=(bin/cbd bin/rfsd)
       # gs201 keeps the modem image mount in fstab.modem, gs101 in its main fstab
-      if [[ $DEVICE == raven ]]; then MODEM_FSTAB=etc/fstab.gs101; else MODEM_FSTAB=etc/fstab.modem; fi
+      if [[ $DEVICE == raven || $DEVICE == bluejay ]]; then MODEM_FSTAB=etc/fstab.gs101; else MODEM_FSTAB=etc/fstab.modem; fi
       VENDOR_FILES=(etc/init/cbd.rc etc/init/rfsd.rc "$MODEM_FSTAB" build.prop)
       VENDOR_DIRS=()
       # The modem's carrier profiles: cfg.db (omamobile-sitd picks the SIM's
@@ -195,7 +195,8 @@ Usage: extract-vendor-chroot -p PROFILE [-d DEVICE] [-o OUTDIR] [-w WORKDIR] [-f
   -o DIR   output directory (default: ./out/vendor-chroot-PROFILE)
   -w DIR   scratch directory for vendor.img and system.img, about 2.5 GB
            (default: a temp dir in \$TMPDIR)
-  -d DEV   cheetah (default), raven (gnss and modem so far), lynx (gnss and modem
+  -d DEV   cheetah (default), raven (gnss and modem so far),
+           bluejay (modem so far), lynx (gnss and modem
            so far), panther (modem so far), husky
            (gnss so far; device/husky/GNSS-PLAN.md), tegu
            (gnss-slsi and modem so far), stallion (modem, modem-svc and
@@ -233,6 +234,7 @@ shift $((OPTIND - 1))
 case $DEVICE in
   cheetah) ;;
   raven) [[ $PROFILE == gnss || $PROFILE == modem ]] || die "raven: gnss and modem profiles only so far" ;;
+  bluejay) [[ $PROFILE == modem ]] || die "bluejay: the modem profile only so far" ;;
   # The 7a (lynx): the gnss and modem profiles only so far (device/lynx/NOTES.md).
   lynx) [[ $PROFILE == modem || $PROFILE == gnss ]] || die "lynx: the modem and gnss profiles only so far" ;;
   # The Pixel 7 (panther): the modem profile only so far; its stock modem
@@ -246,7 +248,7 @@ case $DEVICE in
   stallion) [[ $PROFILE == modem || $PROFILE == modem-svc || $PROFILE == gnss-slsi ]] || die "stallion: the modem, modem-svc and gnss-slsi profiles only so far" ;;
   # The 10 Pro Fold (rango): the modem profile only so far.
   rango) [[ $PROFILE == modem ]] || die "rango: the modem profile only so far" ;;
-  *) die "unknown device $DEVICE (cheetah, raven, lynx, panther, husky, tegu, stallion or rango)" ;;
+  *) die "unknown device $DEVICE (cheetah, raven, bluejay, lynx, panther, husky, tegu, stallion or rango)" ;;
 esac
 profile_lists "$PROFILE"
 [[ -n $OUT ]] || OUT="./out/vendor-chroot-$PROFILE"
