@@ -30,6 +30,8 @@ install -Dm644 vendor/modprobe.d/omamobile-display.conf \
   "$destination/usr/lib/modprobe.d/omamobile-display.conf"
 install -Dm644 vendor/modprobe.d/omamobile-camera.conf \
   "$destination/usr/lib/modprobe.d/omamobile-camera.conf"
+install -Dm644 vendor/omamobile/modem-sit.conf.d/50-bluejay.conf \
+  "$destination/usr/lib/omamobile/modem-sit.conf.d/50-bluejay.conf"
 install -Dm644 vendor/modprobe.d/omamobile-modem.conf \
   "$destination/usr/lib/modprobe.d/omamobile-modem.conf"
 for unit in omamobile-sitd.service.d/10-device-modem.conf omamobile-sitd.service.d/20-cp-online.conf \

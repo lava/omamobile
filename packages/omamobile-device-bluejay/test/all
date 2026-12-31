@@ -120,6 +120,7 @@ camera="$tmp/root/usr/lib/modprobe.d/omamobile-camera.conf"
 display="$tmp/root/usr/lib/modprobe.d/omamobile-display.conf"
 modem="$tmp/root/usr/lib/modprobe.d/omamobile-modem.conf"
 [[ $(find "$tmp/root/usr/lib/modprobe.d" -type f | sort) == "$policy"$'\n'"$camera"$'\n'"$display"$'\n'"$modem" ]] || fail "four modprobe policies"
+grep -qx "radio = sit" "$tmp/root/usr/lib/omamobile/modem-sit.conf.d/50-bluejay.conf" || fail "the radio goes on through SIT"
 for m in pcie_gs201_cp cpif shm_ipc boot_device_spi; do
   grep -qx "blacklist $m" "$modem" || fail "$m only loads from the modem's guarded start"
 done
