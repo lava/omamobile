@@ -245,3 +245,8 @@ read-only and their checksums didn't change.
   stock Android boots, so take the backup after the last stock boot.
 - Not tried yet: the SIM, registration, texts, calls, data, a restart with
   the modem up, and the battery drain. Nothing starts the modem at boot.
+
+**SIM status (2026-12-31, modem-sit 0.3.68, `omamobile-sitd --probe`):** the
+modem sees the card (state 1, USIM waiting for its PIN) and answers every
+query. SMSC is refused with error 2 while the card is locked. This RIL has no
+PIN entry: turn the lock off in another phone before going further.
