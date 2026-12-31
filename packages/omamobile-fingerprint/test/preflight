@@ -19,6 +19,9 @@
 #                              non-empty or non-regular /ss/0 is not "empty"
 #   the TDP copy changed    -> refused
 #   persist:/ss/0 changed   -> refused
+#   the 6a's own TDP writes -> adopted after an unclean stop, recorded at a
+#                              clean one, or taken over by root's adopt-tdp;
+#                              any other change is still refused
 #   a writable partition    -> refused
 #   hand-made copies        -> the TDP copy checked against persist:/ss/0
 #   an empty provenance     -> provisioned again (TDP copy still checked),
@@ -440,5 +443,77 @@ rm -f "$marker"; printf '#!/bin/bash\nexit 1\n' > "$t/p/stub/pgrep"
 ( PATH=$t/p/stub:$PATH; source "$t/scriptlet"; post_upgrade ) > /dev/null
 [[ ! -e $marker ]] || fail "post_upgrade sets no marker when no proxy runs"
 pass "post_upgrade: an older runner's running proxy blocks a second one, and its marker passes no token"
+
+# The 6a's Trusty writes TDP in normal runs (TDP_WRITES). The board comes
+# from the compatible, so a device override alone never turns this on.
+six() { printf 'google,gs101-bluejay\0google,gs101\0' > "$t/p/compat6"; }
+r6() { PATH=$t/p/bin:$PATH OMAMOBILE_FP_TEST=1 OMAMOBILE_FP_COMPATIBLE=$t/p/compat6 OMAMOBILE_FP_STATE=$S \
+  OMAMOBILE_FP_RUN=$t/p/run/omamobile-fp OMAMOBILE_FP_SYSBLOCK=$t/p/sys OMAMOBILE_FP_DEVDIR=$t/p/dev \
+  OMAMOBILE_FP_MOUNTS=$t/p/mounts OMAMOBILE_FP_BOOT_ID=$t/p/boot_id OMAMOBILE_FP_UIDIR=$t/p/ui \
+  bash "${R6:-$RUNNER}" "$@" > "$t/out" 2>&1; }
+next_boot() { rm -f "$marker" "$S/start-pending"; }
+line() { awk -v n="$1" '$2 == n {print $1}' "$S/provenance"; }
+hash() { sha256sum "$1" | cut -d' ' -f1; }
+no6() { r6 "$@" && { cat "$t/out"; fail "$why"; }; [[ ! -e $marker ]] || fail "$why: no marker"; }
+
+phone; six
+r6 preflight || { cat "$t/out"; fail "the 6a's first start"; }
+orig=$(hash "$t/p/persistfs/ss/0"); next_boot
+echo "outside" >> "$S/persist-ss/0"
+why="the 6a: a changed copy without the in-use mark is refused"; no6 preflight
+echo mark > "$S/tdp-in-use"; touch -d '1 hour ago' "$S/persist-ss/0"
+why="the 6a: a changed copy older than the mark is refused"; no6 preflight
+[[ $(line persist-ss/0) == "$orig" ]] || fail "a refusal leaves the record alone"
+touch -d '1 hour ago' "$S/tdp-in-use"; echo "ours" >> "$S/persist-ss/0"
+echo stock >> "$t/p/persistfs/ss/0"
+why="the 6a: an adoptable copy, but stock wrote too: refused"; no6 preflight
+[[ $(line persist-ss/0) == "$orig" ]] || fail "nothing adopted when stock wrote too"
+head -c -6 "$t/p/persistfs/ss/0" > "$t/x"; cp "$t/x" "$t/p/persistfs/ss/0"
+r6 preflight || { cat "$t/out"; fail "the 6a: its own run's change is adopted"; }
+[[ $(line persist-ss/0) == "$(hash "$S/persist-ss/0")" && $(line persist:/ss/0) == "$orig" ]] || fail "the new hash and stock's are both recorded"
+[[ ! -e $S/tdp-in-use && -n $(line mfg_data.img) ]] || fail "the mark is gone and mfg_data's line is kept"
+next_boot; r6 preflight || { cat "$t/out"; fail "the start after an adoption passes"; }
+next_boot; echo stock >> "$t/p/persistfs/ss/0"
+why="after an adoption, a stock write is still refused"; no6 preflight
+pass "the 6a: its own unclean run's TDP writes are adopted once; outside, older or stock changes are refused"
+
+# adopt-tdp, for the run that wrote before the mark existed
+phone; six
+r6 preflight || fail "the 6a's first start"
+echo "ours" >> "$S/persist-ss/0"
+r6 adopt-tdp --linux-wrote-it && fail "adopt-tdp refuses after storage ran this boot"
+next_boot
+why="adopt-tdp needs its flag"; no6 adopt-tdp
+why="refused before adopt-tdp"; no6 preflight
+r6 adopt-tdp --linux-wrote-it || { cat "$t/out"; fail "adopt-tdp accepts the copy"; }
+r6 preflight || { cat "$t/out"; fail "the start after adopt-tdp, in the same boot"; }
+next_boot; echo "ours" >> "$S/persist-ss/0"; echo stock >> "$t/p/persistfs/ss/0"
+why="adopt-tdp refuses once stock wrote"; no6 adopt-tdp --linux-wrote-it
+printf 'google,gs201-panther\0' > "$t/p/compat6"
+why="adopt-tdp is refused on other phones"; no6 adopt-tdp --linux-wrote-it
+phone; printf 'google,gs201-panther\0' > "$t/p/compat6"
+r6 preflight || { cat "$t/out"; fail "the 7's first start"; }
+next_boot; touch -d '1 hour ago' "$S/persist-ss/0"; echo m > "$S/tdp-in-use"; sleep 0.02; echo "ours" >> "$S/persist-ss/0"
+why="another phone's changed copy stays refused, mark or not"; no6 preflight
+pass "adopt-tdp: root's flag, before storage runs, only on the 6a and only while persist is unchanged"
+
+# A clean stop: tdp_stop_record as stop() calls it, taken from the runner
+phone; six
+r6 preflight || fail "the 6a's first start"
+sed '/^case ${1:-} in$/,$d' "$RUNNER" > "$t/fns.sh"
+cat >> "$t/fns.sh" <<'EOS'
+mark_tdp_inuse; [[ -f $TDP_INUSE ]] || exit 9
+echo "ours" >> "$STATE/persist-ss/0"
+if [[ $1 == alive ]]; then alive() { return 0; }; PIDS[storageproxyd]=1; fi
+tdp_stop_record
+EOS
+R6=$t/fns.sh r6 alive || { cat "$t/out"; fail "a stop with the proxy still there"; }
+[[ -f $S/tdp-in-use && $(line persist-ss/0) != "$(hash "$S/persist-ss/0")" ]] || fail "a proxy still running: nothing recorded, the mark stays"
+R6=$t/fns.sh r6 gone || { cat "$t/out"; fail "a clean stop"; }
+[[ ! -e $S/tdp-in-use && $(line persist-ss/0) == "$(hash "$S/persist-ss/0")" ]] || fail "a clean stop records the copy and drops the mark"
+next_boot; r6 preflight || { cat "$t/out"; fail "the start after a clean stop"; }
+grep -B3 -E '^  spawn storageproxyd' "$RUNNER" | grep -cx '  mark_tdp_inuse' >/dev/null || fail "the mark is set right before the proxy"
+[[ $(grep -A1 -E '^  stop_children 50 storageproxyd' "$RUNNER" | tail -1) == *tdp_stop_record* ]] || fail "stop() records after the proxy is gone"
+pass "a clean stop records the 6a's TDP copy once the proxy is gone"
 
 echo "omamobile-fingerprint preflight: ok"

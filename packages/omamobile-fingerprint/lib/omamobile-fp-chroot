@@ -20,6 +20,9 @@
 #   omamobile-fp-chroot start [STAGE]    start the stack up to STAGE, in the
 #                                        foreground (systemd runs it), and
 #                                        supervise it until stopped
+#   omamobile-fp-chroot adopt-tdp --linux-wrote-it
+#                                        accept a TDP copy our own runs wrote
+#                                        before they were recorded (the 6a)
 #   omamobile-fp-chroot ns CMD...        run a host command (ls, cat, kill)
 #                                        in the running stack's namespaces
 #   omamobile-fp-chroot run CMD...       run an Android binary in the chroot
@@ -60,6 +63,9 @@
 #     good), and none once the copy, or persist:/ss/0 itself, no longer
 #     matches the recorded hash: Linux or a stock boot changed TDP, and going
 #     on would bury that under more writes (FINGERPRINT-PLAN F19);
+#     The 6a's Trusty writes TDP in normal runs, so there our own runs'
+#     changes are recorded at stop (or at the next start, after a hang) and
+#     only changes from outside them are refused;
 #   - once per boot: Trusty keeps each store's state for the whole boot, and
 #     a storage proxy stopped and started again in the same boot crashed
 #     Trusty's storage app on 2026-11-02 (FINGERPRINT-PLAN F19). A marker in
@@ -119,6 +125,13 @@ DEVICE=$BOARD
 case $BOARD in
   cheetah|tegu) AUTO_START=1 ;;
   *) AUTO_START=0 ;;
+esac
+# Boards whose Trusty writes TDP in a normal run (the 6a did at its first
+# start, 2026-12-31): their own runs' changes to the copy are recorded, not
+# refused (tdp_guard). From BOARD, like the consent.
+case $BOARD in
+  bluejay) TDP_WRITES=1 ;;
+  *) TDP_WRITES=0 ;;
 esac
 # r8q (Samsung Galaxy S20 FE) uses its own QSEE-based runner; everything
 # else is the Pixel stack below.
@@ -223,6 +236,8 @@ PROVENANCE=$STATE/provenance
 CONSENT=$STATE/rpmb-consent
 # Set before storageproxyd, cleared once the stack runs (see the header).
 PENDING=$STATE/start-pending
+# TDP_WRITES boards: there while a run of ours has the TDP copy open.
+TDP_INUSE=$STATE/tdp-in-use
 # Set once storageproxyd may have started this boot; /run goes with the
 # reboot, which is exactly when Trusty's state does.
 MARKER=$RUN/storageproxyd-started
@@ -311,6 +326,7 @@ stop() {
   stop_children 100 bridge fingerprint
   stop_children 50 gatekeeper keymint
   stop_children 50 storageproxyd
+  tdp_stop_record || true
   kill -TERM 0 2>/dev/null || true
   exit "$code"
 }
@@ -515,7 +531,14 @@ tdp_guard() {
   want=$(recorded persist-ss/0)
   [[ -n $want ]] || die "$PROVENANCE has no persist-ss/0 line"
   got=$(sha "$STATE/persist-ss/0")
-  [[ $got == "$want" ]] ||
+  local adopt=
+  if [[ $got != "$want" && $TDP_WRITES == 1 && -f $TDP_INUSE && ! -L $TDP_INUSE &&
+        $STATE/persist-ss/0 -nt $TDP_INUSE ]]; then
+    # our own last run wrote it and never stopped cleanly; an older copy put
+    # back by hand isn't newer than the mark and is refused below
+    adopt=$got
+  fi
+  [[ $got == "$want" || -n $adopt ]] ||
     refuse "the TDP copy changed (sha256 ${got:0:16}, recorded ${want:0:16}): Linux wrote Trusty's persistent store, so stock's persist:/ss/0 no longer matches the RPMB. Refusing to start: report it (FINGERPRINT-PLAN F19)"
   p=$(ro_part persist)
   install -d -m 0755 "$RUN"
@@ -523,13 +546,89 @@ tdp_guard() {
   persist_dump_tdp "$tmp" "$p" || die "can't read persist:/ss/0 to check it against the copy"
   got=$(sha "$tmp")
   rm -f "$tmp"
+  # stock's own file: its hash is kept apart once ours has moved on
+  want=$(recorded persist:/ss/0)
+  [[ -n $want ]] || want=$(recorded persist-ss/0)
   [[ $got == "$want" ]] ||
     refuse "persist:/ss/0 changed since the copy was made (sha256 ${got:0:16}, recorded ${want:0:16}; did stock Android run?): the copy no longer matches the RPMB. Refusing to start: ask (FINGERPRINT-PLAN F19)"
+  if [[ -n $adopt ]]; then
+    say "warning: the last run wrote the TDP copy and never stopped cleanly: recording ${adopt:0:16} as Linux's own"
+    record_tdp "$adopt"
+  fi
+  # A start that stops before the proxy must leave no mark for an outside
+  # change to ride on; mark_tdp_inuse sets it again right before the proxy.
+  if [[ -e $TDP_INUSE ]]; then rm -f "$TDP_INUSE"; sync "$STATE"; fi
   want=$(recorded mfg_data.img)
   if [[ -n $want && -f $STATE/mfg_data.img && $(sha "$STATE/mfg_data.img") != "$want" ]]; then
     say "warning: $STATE/mfg_data.img differs from its recorded copy (the partition itself is never written)"
   fi
   return 0
+}
+
+# TDP_WRITES boards: make $1 the TDP copy's recorded hash. What the copy was
+# made from (persist:/ss/0) keeps its own line, so a stock write still shows.
+record_tdp() {
+  local orig
+  [[ $1 =~ ^[0-9a-f]{64}$ ]] || die "record_tdp: bad hash"
+  orig=$(recorded persist:/ss/0)
+  [[ -n $orig ]] || orig=$(recorded persist-ss/0)
+  [[ $orig =~ ^[0-9a-f]{64}$ ]] || die "record_tdp: $PROVENANCE has no persist-ss/0 line"
+  awk -v h="$1" -v o="$orig" '$2 == "persist:/ss/0" {next}
+    $2 == "persist-ss/0" {print h "  persist-ss/0"; print o "  persist:/ss/0"; next} {print}' \
+    "$PROVENANCE" > "$PROVENANCE.new" || die "can't write $PROVENANCE.new"
+  chmod 0600 "$PROVENANCE.new"
+  sync "$PROVENANCE.new"
+  mv "$PROVENANCE.new" "$PROVENANCE"
+  sync "$STATE"
+}
+
+# Set in the inner start, right before storageproxyd and on disk before it
+# can write.
+mark_tdp_inuse() {
+  ((TDP_WRITES)) || return 0
+  echo "$(cat "$BOOT_ID_FILE" 2>/dev/null || echo unknown) $(date -Is 2>/dev/null || date)" > "$TDP_INUSE"
+  sync "$TDP_INUSE" "$STATE"
+}
+
+# At stop, once storageproxyd is gone: its writes become the record. A proxy
+# that is still there leaves the mark, and the next start adopts them.
+tdp_stop_record() {
+  local got
+  ((TDP_WRITES)) && [[ -f $TDP_INUSE && -f $STATE/persist-ss/0 ]] || return 0
+  if [[ -n ${PIDS[storageproxyd]:-} ]] && alive "${PIDS[storageproxyd]}"; then
+    say "storageproxyd still running: the TDP copy is recorded at the next start"
+    return 0
+  fi
+  sync "$STATE/persist-ss/0" || return 0
+  got=$(sha "$STATE/persist-ss/0") || return 0
+  if [[ $got != "$(recorded persist-ss/0)" ]]; then
+    record_tdp "$got"
+    say "recorded the TDP copy after this run: ${got:0:16}"
+  fi
+  rm -f "$TDP_INUSE"
+  sync "$STATE"
+}
+
+# Root's override for a copy written before the mark existed.
+adopt_tdp() {
+  [[ ${1:-} == --linux-wrote-it ]] ||
+    die "usage: omamobile-fp-chroot adopt-tdp --linux-wrote-it (only if our own fingerprint runs wrote the TDP copy, never anything else)"
+  ((TDP_WRITES)) || die "adopt-tdp is not for this phone ($BOARD)"
+  [[ $(id -u) == 0 || ${OMAMOBILE_FP_TEST:-} == 1 ]] || die "adopt-tdp: root only"
+  [[ -s $PROVENANCE && -f $STATE/persist-ss/0 && ! -L $STATE/persist-ss/0 ]] || die "no record or no TDP copy: nothing to adopt"
+  [[ ! -e $MARKER ]] || die "secure storage ran this boot: reboot, then adopt before starting omamobile-fp"
+  local got p tmp want
+  p=$(ro_part persist)
+  install -d -m 0755 "$RUN"
+  tmp=$RUN/persist-ss0.check
+  persist_dump_tdp "$tmp" "$p" || die "can't read persist:/ss/0"
+  got=$(sha "$tmp"); rm -f "$tmp"
+  want=$(recorded persist:/ss/0)
+  [[ -n $want ]] || want=$(recorded persist-ss/0)
+  [[ $got == "$want" ]] || refuse "persist:/ss/0 changed since the copy was made: not adopting. Ask (FINGERPRINT-PLAN F19)"
+  got=$(sha "$STATE/persist-ss/0")
+  record_tdp "$got"
+  say "adopted the TDP copy (${got:0:16}) as Linux's own"
 }
 
 # Everything before storageproxyd. On success the marker is set: from here
@@ -840,6 +939,7 @@ start() {
     [[ -f $STATE/td.img ]] && maps+=(-f 0:/dev/block/ss-td -m /dev/block/ss-td)
     [[ -f $STATE/tdp.img ]] && maps+=(-f persist/0:/dev/block/ss-tdp)
   fi
+  mark_tdp_inuse
   spawn storageproxyd vendor /vendor/bin/storageproxyd -d /dev/trusty-ipc-dev0 \
     -r /dev/sg-rpmb -p /data/vendor/ss -t ufs "${maps[@]}"
   wait_prop ro.vendor.trusty.storage.fs_ready 1 60 ||
@@ -933,8 +1033,9 @@ case ${1:-} in
   paths) printf '%s\n' "device=$DEVICE" "state=$STATE" "run=$RUN" "sysblock=$SYSBLOCK" "devdir=$DEVDIR" \
            "mounts=$MOUNTS" "boot_id=$BOOT_ID_FILE" "uidir=$UIDIR" "auto_start=$AUTO_START" ;;
   start) start "${2:-bridge}" ;;
+  adopt-tdp) shift; adopt_tdp "$@" ;;
   ns) shift; ns "$@" ;;
   run) shift; run "$@" ;;
-  *) echo "usage: omamobile-fp-chroot admitted | check | paths | preflight | start [storage|apploader|keys|hal|bridge] | ns CMD... | run CMD..." >&2
+  *) echo "usage: omamobile-fp-chroot admitted | check | paths | preflight | start [storage|apploader|keys|hal|bridge] | ns CMD... | run CMD... | adopt-tdp --linux-wrote-it" >&2
      exit 2 ;;
 esac
