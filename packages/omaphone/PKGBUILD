@@ -13,38 +13,48 @@
 # (README.md). Build: cargo fetches the crates, omatel's from git at the
 # pinned tag, in prepare(), and builds offline.
 pkgname=omaphone
-pkgver=0.2.3
-pkgrel=1
+pkgver=0.2.4
+pkgrel=1.1
+# Upstream's main at this commit, not a release: the agent, Phone and
+# Messages move together and share one omatel revision. 1.1 stays ahead of
+# a -1 release of the same version; a higher pkgver replaces it.
+_commit=9db6818405d9a901aa004e0d34033365ea195be8
 pkgdesc="Phone: dialpad with smart dial, call log, favorites, contacts and the in-call screen"
 arch=(aarch64)
 url="https://github.com/omamobile/omaphone"
 license=('GPL-3.0-or-later' 'MIT')
-depends=('omatel-agent>=0.2.1' gcc-libs glib2 glibc 'gtk4>=4.14' 'libadwaita>=1.5' sqlite hicolor-icon-theme)
+depends=('omatel-agent>=0.3.0' gcc-libs glib2 glibc 'gtk4>=4.14' 'libadwaita>=1.5' sqlite hicolor-icon-theme)
 makedepends=(cargo git pkgconf gtk4 libadwaita sqlite)
 install=omaphone.install
 options=('!debug' '!lto')
-source=("omaphone-$pkgver.tar.gz::https://github.com/omamobile/omaphone/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('9373997a478f8882119a9775adf366ca40cca0ce3c239403c6604587c6a32b13')
+source=("omaphone-$_commit.tar.gz::https://github.com/omamobile/omaphone/archive/$_commit.tar.gz"
+        0001-recents-new-contact.patch
+        0002-omatel-main.patch)
+sha256sums=('387b14a2234f240bc82e0b7dd692d4d624951f8647817e17c647edf43cf47389'
+            'fe0a88c971dfbd21c8e8332a339a1547a1bc597233e67e28170b203dcef0e199'
+            'a7dcca66c245944ca761b25d4eb3955922f1ac6701ff03e6fc0f7d28420962f9')
 
 prepare() {
-  cd "omaphone-$pkgver"
+  cd "omaphone-$_commit"
+  patch -Np1 -i ../0001-recents-new-contact.patch
+  patch -Np1 -i ../0002-omatel-main.patch
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "omaphone-$pkgver"
+  cd "omaphone-$_commit"
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release --bin omaphone
 }
 
 check() {
-  cd "omaphone-$pkgver"
+  cd "omaphone-$_commit"
   export CARGO_TARGET_DIR=target
   cargo test --frozen --bin omaphone
 }
 
 package() {
-  cd "omaphone-$pkgver"
+  cd "omaphone-$_commit"
   install -Dm755 target/release/omaphone "$pkgdir/usr/bin/omaphone"
   install -Dm644 data/org.omamobile.Phone.desktop "$pkgdir/usr/share/applications/org.omamobile.Phone.desktop"
   install -Dm644 data/org.omamobile.Phone.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.omamobile.Phone.svg"

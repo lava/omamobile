@@ -1,0 +1,208 @@
+From d0d2ffea6af870fd947b9b8ec69c2ab73183dc0e Mon Sep 17 00:00:00 2001
+From: Benno Evers <benno@bmevers.de>
+Date: Thu, 31 Dec 2026 19:18:46 +0100
+Subject: [PATCH 1/2] Recents: hold an unsaved number to save it as a new
+ contact
+
+Holding a recent call only copied its number. For a number that isn't in
+Contacts, a normal long press now opens a menu with New contact, which
+opens the editor with the number filled in, and Copy number. Calls from
+saved contacts keep the two-second hold that copies.
+
+The script gets a `hold N` step for the menu.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ README.md     |  9 +++++----
+ src/app.rs    |  7 +++++++
+ src/pages.rs  | 42 ++++++++++++++++++++++++++++++++++++++++++
+ src/script.rs | 15 +++++++++------
+ src/views.rs  |  8 ++++++--
+ 5 files changed, 69 insertions(+), 12 deletions(-)
+
+diff --git a/README.md b/README.md
+index 4636f5f..177cda7 100644
+--- a/README.md
++++ b/README.md
+@@ -23,12 +23,13 @@ omatel's shared crates, pinned to an omatel release tag.
+   after `,` in a number are sent as touch tones once the call is answered.
+ - Favorites (your starred contacts, plus the numbers you call most),
+   Recents (the call log, with missed calls in red), and Contacts. All three
+-  are tabs.
++  are tabs. Hold a recent call from an unsaved number to save it as a new
++  contact or copy it.
+ - Contacts: search, a contact page, an editor (name, numbers with labels,
+   emails, a note, favorite), importing and exporting `.vcf` files, and
+-  blocking. Hold a number for two seconds, in any list or on a contact's
+-  page, to copy it. Import takes Google's and Apple's exports and merges
+-  duplicates (see below).
++  blocking. Hold a saved number for two seconds, in any list or on a
++  contact's page, to copy it. Import takes Google's and Apple's exports
++  and merges duplicates (see below).
+ - The in-call screen: a call timer, mute, speaker, a keypad for touch
+   tones, and hang up. The answer screen offers Answer, Decline and Reply
+   with a message.
+diff --git a/src/app.rs b/src/app.rs
+index 055ff80..1c896d9 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -1570,6 +1570,13 @@ impl Ui {
+                 Step::Back => {
+                     self.nav.pop();
+                 }
++                Step::Hold(n) => {
++                    let num = self.recent_numbers.borrow().get(n - 1).cloned();
++                    match num {
++                        Some(num) => self.number_menu(&num),
++                        None => tracing::warn!(n, "no such recents row"),
++                    }
++                }
+                 Step::Details(n) => {
+                     let num = self.recent_numbers.borrow().get(n - 1).cloned();
+                     match num {
+diff --git a/src/pages.rs b/src/pages.rs
+index 788693b..7b1ad35 100644
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -619,6 +619,31 @@ impl Ui {
+         self.nav.push(&p);
+     }
+ 
++    /// What to do with a number that isn't in the address book.
++    pub fn number_menu(self: &Rc<Self>, raw: &str) {
++        let shown = number::display(raw, &self.region);
++        let dialog = adw::AlertDialog::new(Some(&shown), None);
++        dialog.add_responses(&[
++            ("cancel", "Cancel"),
++            ("copy", "Copy number"),
++            ("new", "New contact"),
++        ]);
++        dialog.set_response_appearance("new", adw::ResponseAppearance::Suggested);
++        dialog.set_default_response(Some("new"));
++        dialog.set_close_response("cancel");
++        let ui = self.clone();
++        let raw = raw.to_string();
++        dialog.connect_response(None, move |_, r| match r {
++            "new" => ui.edit_contact(None, Some(raw.clone())),
++            "copy" => {
++                ui.window.clipboard().set_text(&raw);
++                ui.toast("Number copied");
++            }
++            _ => {}
++        });
++        dialog.present(Some(&self.window));
++    }
++
+     pub fn show_blocked(self: &Rc<Self>) {
+         let content = gtk::Box::new(gtk::Orientation::Vertical, 18);
+         let list = self
+@@ -671,6 +696,23 @@ impl Ui {
+     }
+ }
+ 
++/// Hold a call from an unsaved number for its menu (`number_menu`). A tap
++/// still opens the call, and scrolling cancels the hold.
++pub(crate) fn menu_on_long_press(ui: &Rc<Ui>, row: &adw::ActionRow, raw: &str) {
++    // A withheld number: nothing to save.
++    if raw.is_empty() {
++        return;
++    }
++    let hold = gtk::GestureLongPress::new();
++    let (ui, raw) = (ui.clone(), raw.to_string());
++    hold.connect_pressed(move |g, _, _| {
++        // Claim the touch so letting go doesn't also open the call.
++        g.set_state(gtk::EventSequenceState::Claimed);
++        ui.number_menu(&raw);
++    });
++    row.add_controller(hold);
++}
++
+ /// Hold a number row for two seconds to copy the number. A tap still
+ /// opens the number, and moving the finger (scrolling) cancels the hold.
+ pub(crate) fn copy_on_long_press(ui: &Rc<Ui>, row: &adw::ActionRow, raw: &str) {
+diff --git a/src/script.rs b/src/script.rs
+index a439d1e..704c21e 100644
+--- a/src/script.rs
++++ b/src/script.rs
+@@ -7,7 +7,7 @@
+ //! `type DIGITS` (into the dialpad), `open-contact N` (the Nth contact,
+ //! from 1), `edit-contact`, `new-contact`, `save-contact` (presses Save on
+ //! the page either of them opened), `back`, `details N` (the Nth recent
+-//! call), `fake-incoming NUMBER` and `fake-call NUMBER STATE`
++//! call), `hold N` (its long-press menu), `fake-incoming NUMBER` and `fake-call NUMBER STATE`
+ //! (a call shown without the agent: dialing, active or ended),
+ //! `tap-hang-up`, `emergency` (the emergency page), `shot PATH` and `quit`.
+ 
+@@ -25,6 +25,7 @@ pub enum Step {
+     SaveContact,
+     Back,
+     Details(usize),
++    Hold(usize),
+     FakeIncoming(String),
+     FakeCall(String, String),
+     TapHangUp,
+@@ -69,6 +70,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
+             "save-contact" => Step::SaveContact,
+             "back" => Step::Back,
+             "details" => Step::Details(index()?),
++            "hold" => Step::Hold(index()?),
+             "fake-incoming" if !arg.is_empty() => Step::FakeIncoming(arg.into()),
+             "fake-incoming" => return Err("fake-incoming: needs a number".into()),
+             "fake-call" => {
+@@ -103,21 +105,22 @@ mod tests {
+     fn parses_every_step() {
+         let s = parse(
+             "wait 0.5; tab keypad; type 2025; open-contact 2\nedit-contact; new-contact; save-contact; back;
+-             details 1; fake-incoming +12025550100; fake-call +12025550101 active; tap-hang-up; emergency;
++             details 1; hold 2; fake-incoming +12025550100; fake-call +12025550101 active; tap-hang-up; emergency;
+              shot /tmp/x.png; quit",
+         )
+         .unwrap();
+-        assert_eq!(s.len(), 15);
++        assert_eq!(s.len(), 16);
+         assert_eq!(s[0], Step::Wait(Duration::from_millis(500)));
+         assert_eq!(s[1], Step::Tab("keypad".into()));
+         assert_eq!(s[2], Step::Type("2025".into()));
+         assert_eq!(s[3], Step::OpenContact(2));
+         assert_eq!(
+-            s[10],
++            s[11],
+             Step::FakeCall("+12025550101".into(), "active".into())
+         );
+-        assert_eq!(s[13], Step::Shot("/tmp/x.png".into()));
+-        assert_eq!(s[14], Step::Quit);
++        assert_eq!(s[9], Step::Hold(2));
++        assert_eq!(s[14], Step::Shot("/tmp/x.png".into()));
++        assert_eq!(s[15], Step::Quit);
+     }
+ 
+     #[test]
+diff --git a/src/views.rs b/src/views.rs
+index 4fcdcb8..d0e4eca 100644
+--- a/src/views.rs
++++ b/src/views.rs
+@@ -10,7 +10,7 @@ use libadwaita as adw;
+ use omatel_contacts::number;
+ 
+ use crate::app::{build_dialpad, Ui};
+-use crate::pages::copy_on_long_press;
++use crate::pages::{copy_on_long_press, menu_on_long_press};
+ use crate::util;
+ 
+ /// A list page: a scrolled, clamped column.
+@@ -431,7 +431,11 @@ impl Ui {
+                 let ui = self.clone();
+                 let n = c.raw_number.clone();
+                 row.connect_activated(move |_| ui.show_details(&n));
+-                copy_on_long_press(self, &row, &c.raw_number);
++                if book.lookup(&c.raw_number).is_some() {
++                    copy_on_long_press(self, &row, &c.raw_number);
++                } else {
++                    menu_on_long_press(self, &row, &c.raw_number);
++                }
+                 numbers.push(c.raw_number.clone());
+                 list.append(&row);
+             }
+-- 
+2.53.0
+

@@ -1,0 +1,96 @@
+From 8bd655572b5985391740b9d3dbcd2f1e9028d3cf Mon Sep 17 00:00:00 2001
+From: Benno Evers <benno@bmevers.de>
+Date: Thu, 31 Dec 2026 19:18:49 +0100
+Subject: [PATCH 2/2] Build against omatel main (afef66ab), for the phone
+
+The agent, Phone and Messages on the phone all use this revision, so they
+read numbers the same way.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ Cargo.lock | 10 +++++-----
+ Cargo.toml | 12 ++++++------
+ 2 files changed, 11 insertions(+), 11 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 1f7279b..8bd416d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1172,7 +1172,7 @@ dependencies = [
+ [[package]]
+ name = "omatel-api"
+ version = "0.3.0"
+-source = "git+https://github.com/omamobile/omatel?tag=v0.3.0#b7b92a0209ee1e3941a08d47e1489463e70c59f8"
++source = "git+https://github.com/omamobile/omatel?rev=afef66abd0237e7b4d7b32546efbc180c5c26b5e#afef66abd0237e7b4d7b32546efbc180c5c26b5e"
+ dependencies = [
+  "serde",
+  "toml 0.9.12+spec-1.1.0",
+@@ -1183,7 +1183,7 @@ dependencies = [
+ [[package]]
+ name = "omatel-contacts"
+ version = "0.3.0"
+-source = "git+https://github.com/omamobile/omatel?tag=v0.3.0#b7b92a0209ee1e3941a08d47e1489463e70c59f8"
++source = "git+https://github.com/omamobile/omatel?rev=afef66abd0237e7b4d7b32546efbc180c5c26b5e#afef66abd0237e7b4d7b32546efbc180c5c26b5e"
+ dependencies = [
+  "phonenumber",
+  "thiserror",
+@@ -1193,7 +1193,7 @@ dependencies = [
+ [[package]]
+ name = "omatel-mock"
+ version = "0.3.0"
+-source = "git+https://github.com/omamobile/omatel?tag=v0.3.0#b7b92a0209ee1e3941a08d47e1489463e70c59f8"
++source = "git+https://github.com/omamobile/omatel?rev=afef66abd0237e7b4d7b32546efbc180c5c26b5e#afef66abd0237e7b4d7b32546efbc180c5c26b5e"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -1210,7 +1210,7 @@ dependencies = [
+ [[package]]
+ name = "omatel-store"
+ version = "0.3.0"
+-source = "git+https://github.com/omamobile/omatel?tag=v0.3.0#b7b92a0209ee1e3941a08d47e1489463e70c59f8"
++source = "git+https://github.com/omamobile/omatel?rev=afef66abd0237e7b4d7b32546efbc180c5c26b5e#afef66abd0237e7b4d7b32546efbc180c5c26b5e"
+ dependencies = [
+  "omatel-contacts",
+  "rusqlite",
+@@ -1223,7 +1223,7 @@ dependencies = [
+ [[package]]
+ name = "omatel-theme"
+ version = "0.3.0"
+-source = "git+https://github.com/omamobile/omatel?tag=v0.3.0#b7b92a0209ee1e3941a08d47e1489463e70c59f8"
++source = "git+https://github.com/omamobile/omatel?rev=afef66abd0237e7b4d7b32546efbc180c5c26b5e#afef66abd0237e7b4d7b32546efbc180c5c26b5e"
+ dependencies = [
+  "gtk4",
+  "libadwaita",
+diff --git a/Cargo.toml b/Cargo.toml
+index 218e7d7..13f68a9 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -16,10 +16,10 @@ undocumented_unsafe_blocks = "warn"
+ # omatel's shared crates, pinned to a release tag: an API change there
+ # needs a new omatel tag and a bump here (and in Cargo.lock).
+ [dependencies]
+-omatel-api = { git = "https://github.com/omamobile/omatel", tag = "v0.3.0" }
+-omatel-store = { git = "https://github.com/omamobile/omatel", tag = "v0.3.0" }
+-omatel-contacts = { git = "https://github.com/omamobile/omatel", tag = "v0.3.0" }
+-omatel-theme = { git = "https://github.com/omamobile/omatel", tag = "v0.3.0" }
++omatel-api = { git = "https://github.com/omamobile/omatel", rev = "afef66abd0237e7b4d7b32546efbc180c5c26b5e" }
++omatel-store = { git = "https://github.com/omamobile/omatel", rev = "afef66abd0237e7b4d7b32546efbc180c5c26b5e" }
++omatel-contacts = { git = "https://github.com/omamobile/omatel", rev = "afef66abd0237e7b4d7b32546efbc180c5c26b5e" }
++omatel-theme = { git = "https://github.com/omamobile/omatel", rev = "afef66abd0237e7b4d7b32546efbc180c5c26b5e" }
+ gtk4 = { version = "0.11", features = ["v4_14"] }
+ libadwaita = { version = "0.9", features = ["v1_5"] }
+ zbus = "5"
+@@ -34,8 +34,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
+ 
+ # Fictional demo data for the screenshots (examples/demo-data.rs).
+ [dev-dependencies]
+-omatel-mock = { git = "https://github.com/omamobile/omatel", tag = "v0.3.0" }
+-omatel-store = { git = "https://github.com/omamobile/omatel", tag = "v0.3.0" }
++omatel-mock = { git = "https://github.com/omamobile/omatel", rev = "afef66abd0237e7b4d7b32546efbc180c5c26b5e" }
++omatel-store = { git = "https://github.com/omamobile/omatel", rev = "afef66abd0237e7b4d7b32546efbc180c5c26b5e" }
+ anyhow = "1"
+ 
+ [profile.release]
+-- 
+2.53.0
+

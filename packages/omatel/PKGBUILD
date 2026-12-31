@@ -15,8 +15,12 @@
 # prepare() and builds offline. A developer iterating on omatel
 # cross-compiles instead (omatel's bin/cross).
 pkgname=omatel-agent
-pkgver=0.2.4
-pkgrel=2
+pkgver=0.3.0
+pkgrel=1.1
+# Upstream's main at this commit, not a release: the agent, Phone and
+# Messages move together and share one omatel revision. 1.1 stays ahead of
+# a -1 release of the same version; a higher pkgver replaces it.
+_commit=afef66abd0237e7b4d7b32546efbc180c5c26b5e
 pkgdesc="Phone and Messages background service: rings, call log, SMS storage, notifications"
 arch=(aarch64)
 url="https://github.com/omamobile/omatel"
@@ -35,22 +39,22 @@ makedepends=(cargo pkgconf sqlite)
 checkdepends=(dbus)
 install=omatel-agent.install
 options=('!debug' '!lto')
-source=("omatel-$pkgver.tar.gz::https://github.com/omamobile/omatel/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('e02986f33b70e89accb67bf62c4d4e1b695b2d12acc801008db80c1bf6242670')
+source=("omatel-$_commit.tar.gz::https://github.com/omamobile/omatel/archive/$_commit.tar.gz")
+sha256sums=('05589aba447744f05f7bd1ed04d17803d0d25f126194ce0b2fc9461e2e0e307b')
 
 prepare() {
-  cd "omatel-$pkgver"
+  cd "omatel-$_commit"
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "omatel-$pkgver"
+  cd "omatel-$_commit"
   export CARGO_TARGET_DIR=target
   cargo build --frozen --release -p omatel-agent
 }
 
 check() {
-  cd "omatel-$pkgver"
+  cd "omatel-$_commit"
   export CARGO_TARGET_DIR=target
   # The logic without D-Bus or a display: contacts, numbers, the stores,
   # the API types (the D-Bus and chain tests run on the laptop:
@@ -59,7 +63,7 @@ check() {
 }
 
 package() {
-  cd "omatel-$pkgver"
+  cd "omatel-$_commit"
   install -Dm755 target/release/omatel-agent "$pkgdir/usr/bin/omatel-agent"
   install -Dm644 data/omatel-agent.service "$pkgdir/usr/lib/systemd/user/omatel-agent.service"
   install -Dm644 data/org.omamobile.Phone1.service "$pkgdir/usr/share/dbus-1/services/org.omamobile.Phone1.service"
