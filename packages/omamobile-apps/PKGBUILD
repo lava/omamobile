@@ -9,14 +9,13 @@
 # and bridge) never go in `depends`: they belong to the device's image.
 pkgname=omamobile-apps
 pkgver=$(cat "${startdir:-.}/version")
-pkgrel=1
-pkgdesc="Omamobile's default mobile apps (camera, phone, messages, contacts, images, maps and location, NFC tags)"
+pkgrel=2
+pkgdesc="Omamobile's default mobile apps (camera, phone, messages, contacts, images, location, NFC tags)"
 arch=(any)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
 depends=(
-  gnome-maps   # location through GeoClue (omamobile-gnss feeds it the GPS)
-  geoclue
+  geoclue      # location; omamobile-gnss feeds it the GPS
   neard        # NFC tags; omamobile-shell's omamobile-nfc-open opens their web links
   omacam       # "Camera": all four cameras on libcamera, zoom across lenses (docs/CAMERA-APP-PLAN.md)
   pipewire-libcamera  # the cameras for browsers and video calls, through the camera portal
@@ -26,6 +25,7 @@ depends=(
   omamobile-settings  # "Settings": About and Display so far. As a dependency here it reaches phones at their next update, not only new images
 )
 optdepends=(
+  'gnome-maps: a maps app that uses the GPS through GeoClue'
   'snapshot: a second camera app (GNOME Snapshot, shown as "Snapshot"), with video, until omacam records video'
   'omamobile-mmd: calls, SMS and mobile data on the Pixel 7 Pro (the modem comes in a later release; MODEM-PLAN M4)'
   'gnome-calls: another calls app, for the same ModemManager API as Phone'
