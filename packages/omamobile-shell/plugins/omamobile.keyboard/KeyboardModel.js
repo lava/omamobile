@@ -48,9 +48,31 @@ function mayBeLeftOver(visible, home) {
 
 // The workspace to give that keyboard back on: the app's, left for another,
 // empty one. 0 when the app closed instead (home is its own workspace, now
-// empty): whatever opens there next is another app.
-function leftOpenOn(lastAppWorkspace, homeWorkspace) {
-  return lastAppWorkspace > 0 && lastAppWorkspace !== homeWorkspace ? lastAppWorkspace : 0
+// empty, or its workspace has no windows left): whatever opens there next is
+// another app.
+function leftOpenOn(lastAppWorkspace, homeWorkspace, windows) {
+  return lastAppWorkspace > 0 && lastAppWorkspace !== homeWorkspace && windows.length > 0 ? lastAppWorkspace : 0
+}
+
+// A window's address, with or without 0x.
+function windowAddress(address) {
+  return String(address || "").trim().replace(/^0x/, "").toLowerCase()
+}
+
+// The addresses of a workspace's windows, and whether one is among them (the
+// one a closewindow event names). When one of them closes, the keyboard is
+// forgotten. The address alone wouldn't tell a later window from the app's:
+// Hyprland's are pointers and come up again.
+function windowsOn(workspaces, id) {
+  var list = (workspaces && workspaces.values) || []
+  for (var i = 0; i < list.length; i++) {
+    if (!list[i] || list[i].id !== id || !list[i].toplevels) continue
+    return (list[i].toplevels.values || []).map(function(w) { return windowAddress(w && w.address) })
+  }
+  return []
+}
+function holdsWindow(windows, address) {
+  return windows.indexOf(windowAddress(address)) >= 0
 }
 
 // Back on that workspace first, with no other app in between (a change of
@@ -124,6 +146,7 @@ if (typeof module !== "undefined") {
   module.exports = { shownByHandAfter: shownByHandAfter, homeOnScreen: homeOnScreen, shouldHide: shouldHide,
                      LEFT_OVER_MS: LEFT_OVER_MS, mayBeLeftOver: mayBeLeftOver,
                      leftOpenOn: leftOpenOn, shouldRestore: shouldRestore,
+                     windowsOn: windowsOn, holdsWindow: holdsWindow,
                      TOGGLE_SETTLE_MS: TOGGLE_SETTLE_MS, toggleTarget: toggleTarget,
                      parseListing: parseListing, languageRows: languageRows, addRows: addRows }
 }

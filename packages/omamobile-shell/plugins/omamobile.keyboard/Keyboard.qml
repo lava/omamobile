@@ -219,7 +219,8 @@ Item {
     onTriggered: {
       if (!KeyboardModel.mayBeLeftOver(root.oskOpen, root.homeOnScreen)) return
       console.log("omamobile.keyboard: home screen up, hiding the keyboard an app left open")
-      root.leftOpenOn = KeyboardModel.leftOpenOn(root.lastAppWorkspace, root.workspaceId)
+      root.leftOpenWindows = KeyboardModel.windowsOn(Hyprland.workspaces, root.lastAppWorkspace)
+      root.leftOpenOn = KeyboardModel.leftOpenOn(root.lastAppWorkspace, root.workspaceId, root.leftOpenWindows)
       root.setVisible(false)
     }
   }
@@ -234,6 +235,7 @@ Item {
     ? 0 : Hyprland.focusedWorkspace.id
   property int lastAppWorkspace: 0
   property int leftOpenOn: 0
+  property var leftOpenWindows: []
   onAppWorkspaceChanged: {
     if (appWorkspace <= 0) return
     var show = KeyboardModel.shouldRestore(leftOpenOn, appWorkspace, oskOpen)
@@ -243,6 +245,14 @@ Item {
     console.log("omamobile.keyboard: back in the app, showing its keyboard again")
     setVisible(true)
     shownByHand = false
+  }
+  // That app closed from the home screen (Recents): the next one to open gets
+  // its workspace number, and not its keyboard.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (event.name === "closewindow" && KeyboardModel.holdsWindow(root.leftOpenWindows, event.data)) root.leftOpenOn = 0
+    }
   }
 
   Process {

@@ -606,6 +606,14 @@ if command -v node >/dev/null; then
   node test/keyboard-model.js >/dev/null || { node test/keyboard-model.js; fail "keyboard model"; }
 fi
 pass "a keyboard shown by hand goes away on the home screen"
+rc=0; out=$(bash test/keyboard-left-open 2>&1) || rc=$?
+if [[ $rc == 77 ]]; then
+  pass "a keyboard an app left open # SKIP no qmltestrunner"
+elif [[ $rc != 0 ]]; then
+  printf '%s\n' "$out" | grep -vE '^(PASS|QDEBUG)' >&2; fail "a keyboard an app left open (test/keyboard-left-open)"
+else
+  pass "a keyboard an app left open is put away on the home screen and comes back with that app only"
+fi
 
 # The keyboard in the Omarchy theme and its action row (Mic, Paste, Emoji,
 # Hide): the stylesheet from a sample theme, the layouts as

@@ -49,14 +49,29 @@ test("a field's keyboard still up a moment after home came is left over", () => 
 })
 
 test("a left over keyboard comes back with its app, and only with it", () => {
-  const left = M.leftOpenOn(9, 16)
+  const left = M.leftOpenOn(9, 16, ["aa"])
   assert.strictEqual(left, 9)
   assert.strictEqual(M.shouldRestore(left, 9, false), true)
   assert.strictEqual(M.shouldRestore(left, 9, true), false)   // it is up already
   assert.strictEqual(M.shouldRestore(left, 8, false), false)  // another app
   assert.strictEqual(M.shouldRestore(0, 9, false), false)     // nothing left over
-  assert.strictEqual(M.leftOpenOn(9, 9), 0)                   // the app closed
-  assert.strictEqual(M.leftOpenOn(0, 1), 0)
+  assert.strictEqual(M.leftOpenOn(9, 9, ["aa"]), 0)           // the app closed
+  assert.strictEqual(M.leftOpenOn(9, 16, []), 0)              // and here too
+  assert.strictEqual(M.leftOpenOn(0, 1, ["aa"]), 0)
+})
+
+test("the windows of the app's workspace, and a closing one among them", () => {
+  const ws = { values: [{ id: 1, toplevels: { values: [{ address: "55aa01" }, { address: "0x55AA02" }] } },
+                        { id: 2, toplevels: { values: [] } }] }
+  const windows = M.windowsOn(ws, 1)
+  assert.deepStrictEqual(windows, ["55aa01", "55aa02"])
+  assert.deepStrictEqual(M.windowsOn(ws, 2), [])
+  assert.deepStrictEqual(M.windowsOn(ws, 7), [])
+  assert.deepStrictEqual(M.windowsOn(null, 1), [])
+  assert.strictEqual(M.holdsWindow(windows, "55aa02"), true)
+  assert.strictEqual(M.holdsWindow(windows, "0x55aa01"), true)
+  assert.strictEqual(M.holdsWindow(windows, "55aa03"), false)
+  assert.strictEqual(M.holdsWindow([], "55aa01"), false)
 })
 
 test("a keyboard squeekboard showed for a text field gets its moment to go by itself", () => {
