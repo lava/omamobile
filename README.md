@@ -3,12 +3,12 @@
 [Omamobile](https://github.com/omamobile/omamobile) on a Pixel 6a (bluejay, Tensor G1): native Omarchy, with Arch Linux ARM and Hyprland on a mainline kernel. This is a personal, unofficial fork. This branch, `pixel6a`, is upstream's `main` plus what runs on one retail phone (G1AZG, MP1.0), including pull requests that upstream hasn't merged yet. Expect rough edges, and send general issues and pull requests [upstream](https://github.com/omamobile/omamobile).
 
 <p align="center">
-  <img src="docs/screenshots/pixel6a/home.png" width="32%" alt="Linux, made for touch: the home screen, with a clock, app icons and a dock">
-  <img src="docs/screenshots/pixel6a/assistant.png" width="32%" alt="AI on the phone itself, with a local model and local voice input: the Assistant looks up an invented contact's number and adds bread to a shopping list">
-  <img src="docs/screenshots/pixel6a/recents.png" width="32%" alt="Android apps, too: an Android app in Waydroid, in recent apps between Messages and Gallery">
+  <img src="docs/screenshots/pixel6a/home.png" width="32%" alt="Home screen: Hyprland 0.57 and Quickshell 0.3 on Arch Linux ARM with Linux 7.3-rc6">
+  <img src="docs/screenshots/pixel6a/assistant.png" width="32%" alt="Assistant, on-device: LFM3 1.7B Q4_K_M in llama.cpp, speech input with Whisper base.en. It looks up an invented contact's number and adds bread to a shopping list">
+  <img src="docs/screenshots/pixel6a/waydroid.png" width="32%" alt="Android integration via Waydroid 1.6: Signal for Android">
 </p>
 
-The Assistant uses LFM3 1.7B, and the keyboard's Mic key transcribes speech with Whisper (`base.en`), both on the phone. The Assistant app isn't published yet.
+The Assistant's language model (LFM3 1.7B, llama.cpp) and the keyboard's speech input (Whisper `base.en`, Voxtype) both run on the phone. The Assistant app isn't published yet.
 
 | | State on that phone |
 | --- | --- |
