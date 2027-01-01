@@ -21,7 +21,8 @@ The Assistant in the middle runs entirely on the phone: its language model is lo
 | Cameras (main, ultrawide, front) | run through libcamera, with Google's sensor data from your own factory image; early |
 | Compass | gives a heading with the kernel below |
 | Haptics | short ticks, through feedbackd |
-| Calls, mobile data | not tried |
+| Calls and texts | work over LTE, with sound both ways; **emergency calls (911, 112) don't work**, so keep another phone for them |
+| Mobile data | not tested |
 
 **Added to upstream here:**
 
