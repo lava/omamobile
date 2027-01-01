@@ -13,16 +13,19 @@ The Assistant's language model (LFM3 1.7B, llama.cpp) and the keyboard's speech 
 | | State on that phone |
 | --- | --- |
 | Desktop, touch, GPU, Wi-Fi | works; animations run at 60 fps with the kernel below |
-| Bluetooth | powers on; pairing not tested |
-| Motion, rotation, light and pressure sensors, auto-rotate | works |
-| Speakers and microphones | works, at a cautious volume |
+| Bluetooth | works |
+| Motion, rotation, light, pressure and proximity sensors, auto-rotate | works; the screen turns off at the ear during a call |
+| Compass | gives a heading with the kernel below; accuracy not checked |
+| Speakers and microphones | works, quieter than stock Android |
 | Rear flash LED as a torch | works |
-| Battery | drains fast: about 410 mA with the screen off, no sleep yet |
-| Cameras (main, ultrawide, front) | run through libcamera, with Google's sensor data from your own factory image; early |
-| Compass | gives a heading with the kernel below |
-| Haptics | short ticks, through feedbackd |
-| Calls and texts | work over LTE, with sound both ways; **emergency calls (911, 112) don't work**, so keep another phone for them |
-| Mobile data | not tested |
+| Haptics | works, through feedbackd |
+| Cameras (main, ultrawide, front) | works through libcamera, with Google's sensor data from your own factory image |
+| Calls and texts | work over LTE (tested on o2, Germany), with earpiece and speakerphone; **emergency calls (911, 112) don't work**, so keep another phone for them |
+| Mobile data | works |
+| Fingerprint sensor | works, including on the lock screen; **the first start permanently resets the phone's secure storage**, and stock Android may not work properly afterwards |
+| NFC | detects cards; reading tags not tested |
+| GPS | starts and reports data indoors; not tested outdoors |
+| Battery | drains fast, no sleep yet: about 410 mA with the screen off, measured before the modem ran |
 
 **Added to upstream here:**
 
