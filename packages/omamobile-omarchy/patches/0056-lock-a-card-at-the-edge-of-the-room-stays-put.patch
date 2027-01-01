@@ -10,6 +10,7 @@
 # without end: it flickered and the shell used 68 % of a core on an idle
 # lock (Pixel 6a, two texts, the hint above the fingerprint sensor).
 # A hidden card now counts with its height from when it was last on screen.
+# Closing an opened card forgets that height: it was the open card's.
 #
 # Against Omarchy 4.5.0-3, after 0023, 0027, 0029, 0038 and 0039.
 
@@ -27,7 +28,7 @@ diff --git i/shell/plugins/lock/LockGlance.qml w/shell/plugins/lock/LockGlance.q
        var needMore = i + 1 < cards.length
        if (used + h + (needMore ? moreHeight : 0) > avail) break
        used += h
-@@ -537,7 +539,12 @@
+@@ -537,7 +539,13 @@
                // finishSwipe from patch 0017 decides) is forgotten.
                onCardClicked: glance.toggleCard(modelData.file)
                onCloseRequested: glance.dismiss(modelData.file)
@@ -38,6 +39,7 @@ diff --git i/shell/plugins/lock/LockGlance.qml w/shell/plugins/lock/LockGlance.q
 +                if (visible) shownHeight = implicitHeight
 +                Qt.callLater(glance.refit)
 +              }
++              onOpenChanged: if (!open) shownHeight = 0
              }
            }
  
