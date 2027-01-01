@@ -75,7 +75,7 @@ d="$HOME/.local/share/keyrings"; mkdir -p "$d"
 [[ -f $d/default ]] || echo Default_keyring >"$d/default"
 KR
 run() {
-  env -i HOME="${RUN_HOME:-$H}" PATH="$F:/usr/bin:/bin" XDG_RUNTIME_DIR="$t" OMAMOBILE_SHELL_SHARE="$pkg" OMAMOBILE_SYSTEM_APPLICATIONS="$A" \
+  env -i HOME="${RUN_HOME:-$H}" PATH="$F:/usr/bin:/bin" XDG_RUNTIME_DIR="$t" OMAMOBILE_SHELL_SHARE="$pkg" OMAMOBILE_SYSTEM_APPLICATIONS="$A" OMAMOBILE_LOCAL_APPLICATIONS="$t/local-applications" \
     OMAMOBILE_DT="${RUN_DT:-$t/dt-gs201-cheetah}" OMAMOBILE_DRM="${RUN_DRM:-$t/drm-1440x3120}" \
     OMAMOBILE_SQUEEKBOARD_SHARE="$pkg/squeekboard/keyboards" \
     GSETTINGS_NO_CLICK_POLICY="${GSETTINGS_NO_CLICK_POLICY:-}" \
@@ -214,6 +214,30 @@ sed -i '/^NoDisplay=true$/d' "$U/imv.desktop"
 run
 grep -c '^NoDisplay' "$U/imv.desktop" >/dev/null && fail "a user who shows imv again keeps it"
 pass "imv's Image Viewer gives way to Loupe's, once"
+
+# Programs used by others are hidden; mpv's entry is the skeleton's copy. Apps
+# the separate phone apps replace are hidden only when those are installed.
+for id in omacut khal org.gnome.clocks; do
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$id" "$id" >"$A/$id.desktop"
+done
+printf '[Desktop Entry]\nName=mpv\nExec=mpv\n' | tee "$A/mpv.desktop" >"$U/mpv.desktop"
+run
+for id in omacut khal mpv; do
+  [[ $(grep -c '^NoDisplay=true$' "$U/$id.desktop") == 1 ]] || fail "$id is hidden from the launcher"
+done
+grep -qx 'Exec=mpv' "$U/mpv.desktop" || fail "mpv keeps its entry"
+[[ ! -e $U/org.gnome.clocks.desktop && ! -e $U/org.gnome.Loupe.desktop ]] || fail "apps without a replacement stay"
+mkdir -p "$t/local-applications"
+for id in Clock Gallery; do printf '[Desktop Entry]\nName=%s\n' "$id" >"$t/local-applications/org.omamobile.$id.desktop"; done
+run
+for id in org.gnome.clocks org.gnome.Loupe; do
+  grep -qx 'NoDisplay=true' "$U/$id.desktop" || fail "$id gives way to the phone's own app"
+done
+rm "$U/org.gnome.clocks.desktop"
+sed -i '/^NoDisplay=true$/d' "$U/mpv.desktop"
+run
+[[ ! -e $U/org.gnome.clocks.desktop ]] && ! grep -q '^NoDisplay' "$U/mpv.desktop" || fail "a user who shows them again keeps them"
+pass "helper programs are hidden once, and replaced apps only when their replacement is installed"
 
 # Tensaku's entry (drawer, Open With) runs without the on-screen keyboard, once
 printf '[Desktop Entry]\nName=Tensaku\nTryExec=tensaku\nExec=tensaku %%f\nType=Application\n' >"$A/dev.tensaku.Tensaku.desktop"

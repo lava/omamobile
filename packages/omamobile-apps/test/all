@@ -54,5 +54,8 @@ for type in png jpeg gif webp bmp tiff; do
   grep -qx "image/$type=org.gnome.Loupe.desktop;imv.desktop;" "$m" || fail "image/$type opens in Loupe, then imv"
 done
 ok "images open in Loupe, with imv behind it"
+grep -qx 'application/pdf=org.gnome.Papers.desktop;org.gnome.Evince.desktop;' "$m" || fail "PDFs open in Papers, then Evince"
+grep -qx 'text/plain=omawrite.desktop;org.neovim.nvim.desktop;' "$m" || fail "text opens in Write, then Neovim"
+ok "PDFs open in Papers and text in Write"
 grep -q 'install -Dm644 mimeapps.list "$pkgdir/etc/xdg/mimeapps.list"' "$here/PKGBUILD" || fail "the defaults go to /etc/xdg"
 ok "the defaults are installed to /etc/xdg/mimeapps.list"

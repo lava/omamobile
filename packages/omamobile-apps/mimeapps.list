@@ -7,6 +7,9 @@
 # /usr/share/applications/mimeapps.list (the same six types) and after the
 # user's own ~/.config lists, so a user's choice still wins. imv follows
 # Loupe in each list, so images still open while Loupe is missing.
+# PDFs open in Papers, which takes touch, and plain text in Write; Omarchy's
+# list names Evince, which the phone's image leaves out, and nvim.desktop,
+# which Neovim's package calls org.neovim.nvim.desktop.
 [Default Applications]
 image/png=org.gnome.Loupe.desktop;imv.desktop;
 image/jpeg=org.gnome.Loupe.desktop;imv.desktop;
@@ -14,3 +17,5 @@ image/gif=org.gnome.Loupe.desktop;imv.desktop;
 image/webp=org.gnome.Loupe.desktop;imv.desktop;
 image/bmp=org.gnome.Loupe.desktop;imv.desktop;
 image/tiff=org.gnome.Loupe.desktop;imv.desktop;
+application/pdf=org.gnome.Papers.desktop;org.gnome.Evince.desktop;
+text/plain=omawrite.desktop;org.neovim.nvim.desktop;

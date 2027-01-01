@@ -166,6 +166,39 @@ if [[ -f $sysapps/org.gnome.Loupe.desktop && -f $apps/imv.desktop ]] && omarchy-
   fi
 fi
 
+# Programs that stay installed for what uses them, but are no apps to open from
+# a phone's drawer: Neovim (from a terminal), Voxtype's settings (dictation),
+# Waydroid (Android apps have entries of their own), Omacut (the screen
+# recorder's trimming), omasnap (screenshots) and khal (calendars).
+for id in org.neovim.nvim voxtype-configure Waydroid omacut omasnap khal; do
+  [[ -f $sysapps/$id.desktop ]] || continue
+  if omarchy-done ensure "omamobile-hide-app-$id"; then
+    hide_app "$id"
+  fi
+done
+
+# mpv still opens videos, but has nothing to show when opened by itself.
+# Omarchy's skeleton put its entry in the user's own applications, as imv's.
+if [[ -f $sysapps/mpv.desktop ]] && omarchy-done ensure omamobile-hide-app-mpv; then
+  if [[ -f $apps/mpv.desktop ]]; then
+    sed -i -e '/^NoDisplay=/d' -e '/^\[Desktop Entry\]/a NoDisplay=true' "$apps/mpv.desktop"
+  else
+    hide_app mpv
+  fi
+fi
+
+# Apps that one of the separate phone apps (Clock, Gallery, Assistant)
+# replaces: hidden once, and only while the replacement is installed.
+localapps=${OMAMOBILE_LOCAL_APPLICATIONS:-/usr/local/share/applications}
+for pair in org.gnome.clocks:org.omamobile.Clock org.gnome.Loupe:org.omamobile.Gallery \
+            omamobile-agent:org.omamobile.Assistant; do
+  id=${pair%%:*} by=${pair#*:}
+  [[ -f $sysapps/$id.desktop && ( -f $sysapps/$by.desktop || -f $localapps/$by.desktop ) ]] || continue
+  if omarchy-done ensure "omamobile-hide-app-$id"; then
+    hide_app "$id"
+  fi
+done
+
 # Tensaku opened from its entry (the drawer, or Loupe's Open With) runs with
 # GTK's simple input-method context, as omamobile-screenshot-edit runs it, so
 # the on-screen keyboard doesn't come up over the image. A copy of the entry

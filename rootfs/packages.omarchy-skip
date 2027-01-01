@@ -31,6 +31,17 @@ fcitx5-mozc
 fcitx5-table-extra
 # Proprietary, as superwhisper-bin above. An owner who wants it can install it.
 obsidian
+# Desktop tools with no use on a phone: a theme designer (and the WebKit
+# libraries only it needs), a slide editor, a webcam recorder, a Hyprland
+# remote desktop, a keyboard-driven music player and a disk space treemap.
+aether
+hype
+monologue
+gliff
+cliamp
+disktree-bin
+# PDFs open in Papers (omamobile-apps' mimeapps.list), which takes touch
+evince
 # Desktop applications whose windows don't fit a phone's screen, and what
 # only they need: an office suite (467 MB), a game-streaming client, a paint
 # program and the printer setup window.
