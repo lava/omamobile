@@ -212,11 +212,11 @@ TestCase {
         compare(calls.length, n, "stops when the sheet closes");
         opened = true;
         tryVerify(function () { return calls.length > n; }, 1000);
-        drag.pressed = true;
+        slide.held = true;
         n = calls.length;
         wait(120);
         compare(calls.length, n, "waits while something moves");
-        drag.pressed = false;
+        slide.held = false;
         tryVerify(function () { return calls.length > n; }, 1000);
         probed = ({ data: "on", data_status: "Example LTE" });
         n = calls.length;
