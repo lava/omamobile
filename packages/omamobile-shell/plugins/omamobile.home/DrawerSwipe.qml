@@ -132,7 +132,11 @@ Item {
           linked = false
           if (!up) return
           if (swipe.home && typeof swipe.home.sawTouch === "function") swipe.home.sawTouch()
-          try { linked = !!swipe.drawer && swipe.drawer.gestureBegin() === true } catch (e) { linked = false }
+          swipe.travel = Math.max(0, centroid.scenePressPosition.y - centroid.scenePosition.y)
+          try {
+            linked = !!swipe.drawer && swipe.drawer.gestureBegin() === true
+            if (linked && swipe.travel > 0) swipe.drawer.gestureMove(swipe.travel)
+          } catch (e) { linked = false }
           return
         }
         if (!up) return
@@ -151,7 +155,7 @@ Item {
       onCentroidChanged: {
         if (!active || !up) return
         swipe.travel = Math.max(0, centroid.scenePressPosition.y - centroid.scenePosition.y)
-        samples = HomeModel.addSample(samples, swipe.clock(), centroid.scenePosition.y)
+        HomeModel.addSampleInPlace(samples, swipe.clock(), centroid.scenePosition.y)
         if (linked) {
           try { swipe.drawer.gestureMove(swipe.travel) } catch (e) { linked = false }
         }

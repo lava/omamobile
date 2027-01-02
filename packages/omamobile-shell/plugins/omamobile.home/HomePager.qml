@@ -87,7 +87,7 @@ ListView {
     settle.stop()
     if (!finger.active) samples = HomeModel.addSample([], pager.clock(), contentX)
   }
-  onContentXChanged: if (dragging && !finger.active) samples = HomeModel.addSample(samples, pager.clock(), contentX)
+  onContentXChanged: if (dragging && !finger.active) HomeModel.addSampleInPlace(samples, pager.clock(), contentX)
   onDragEnded: letGo(finger.active)
   // `tracked`: the samples are the finger's, not the pages'.
   function letGo(tracked) {
@@ -120,7 +120,7 @@ ListView {
     onPointChanged: {
       if (!active) return
       var x = -point.scenePosition.x, last = pager.samples[pager.samples.length - 1]
-      if (!last || last.pos !== x) pager.samples = HomeModel.addSample(pager.samples, pager.clock(), x)
+      if (!last || last.pos !== x) HomeModel.addSampleInPlace(pager.samples, pager.clock(), x)
     }
   }
   // The ListView's own flick would carry on past the page: the slide above
