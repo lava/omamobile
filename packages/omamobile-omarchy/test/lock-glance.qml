@@ -646,7 +646,6 @@ Item {
       compare(glance().cards[2].app, "Notifications", "a bare notify-send goes by Notifications")
     }
 
-    // The shade's ten: the newest ten notifications, whatever their age.
     // Patch 0056: a hidden card's icon is hidden with it, and a card whose
     // icon is taller than its text then measures shorter than on screen.
     // With room for the one height but not the other it came and went
@@ -706,6 +705,7 @@ Item {
       verify(hidden > 0, "at some height the opened card didn't fit")
     }
 
+    // The shade's ten: the newest ten notifications, whatever their age.
     function test_the_shades_ten() {
       var lines = []
       for (var i = 0; i < 12; i++) lines.push(entry("App" + i, (i + 1) * minute, 10 + i, "Note " + i, "body"))
