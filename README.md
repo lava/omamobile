@@ -8,8 +8,6 @@ This is a downstream fork of [Omamobile](https://github.com/omamobile/omamobile)
   <img src="docs/screenshots/pixel6a/waydroid.png" width="32%" alt="Android integration via Waydroid 1.6: Signal for Android">
 </p>
 
-The Assistant's language model (LFM3 1.7B, llama.cpp) and the keyboard's speech input (Whisper `base.en`, Voxtype) both run on the phone.
-
 | | State on that phone |
 | --- | --- |
 | Desktop, touch, GPU, Wi-Fi | works; animations run at 60 fps with the kernel below |
@@ -29,6 +27,7 @@ The Assistant's language model (LFM3 1.7B, llama.cpp) and the keyboard's speech 
 
 **Added to upstream here:**
 
+- [On-Device AI Assistant](https://github.com/lava/omamobile-apps/tree/main/omachat) with MCP tools to control basic phone functionality (messages, calls, contacts, timer, calendar, etc.)
 - Quick settings that follow the finger ([#1686](https://github.com/omamobile/omamobile/pull/1686)), and home screen swipes that work when slanted or very quick ([#1711](https://github.com/omamobile/omamobile/pull/1711))
 - Recent apps in last-used order with a smooth glide, by W4HO ([#1150](https://github.com/omamobile/omamobile/pull/1150), [#1152](https://github.com/omamobile/omamobile/pull/1152)), and short flicks between the cards
 - Back and a swipe up that close any open page, by Somnius ([#1550](https://github.com/omamobile/omamobile/pull/1550))
@@ -36,10 +35,12 @@ The Assistant's language model (LFM3 1.7B, llama.cpp) and the keyboard's speech 
 - Calls and texts on the 6a's modem: VoLTE ([#1785](https://github.com/omamobile/omamobile/pull/1785)), SIM PIN entry, earpiece sound, volume keys that change the call volume, and the screen off at the ear, from johannSo's [#932](https://github.com/omamobile/omamobile/pull/932)
 - Speakerphone, by davidsilvasmith and baldarn ([#1276](https://github.com/omamobile/omamobile/pull/1276), [#1338](https://github.com/omamobile/omamobile/pull/1338)), local numbers and short codes, by davidsilvasmith ([#1262](https://github.com/omamobile/omamobile/pull/1262)), and texts that fall back to the older network path, by nesmeck ([#1530](https://github.com/omamobile/omamobile/pull/1530))
 - Fingerprint unlock on the 6a, which starts only with the owner's consent, based on Somnius' [#1273](https://github.com/omamobile/omamobile/pull/1273); a full-screen PIN pad over the sensor; and lock screen messages that don't flicker ([#1784](https://github.com/omamobile/omamobile/pull/1784))
-- Alarms over the lock screen and open and save dialogs, for the separate Clock and Files apps; both stay idle without them
+- Alarms over the lock screen and open and save dialogs, for the separate [Clock and Files apps](https://github.com/lava/omamobile-apps); both stay idle without them
 - A smaller image: no Obsidian, LibreOffice or website shortcuts (not built yet)
 - The Pixel 6a's package, started by PeterXMR ([#346](https://github.com/omamobile/omamobile/pull/346)), with firmware extraction, sound profile, power saving and temperature limits, and support for its three cameras in libcamera
 - In the [kernel](https://github.com/lava/linux-omamobile/tree/pixel6a): the 6a's touchscreen, GPU, Wi-Fi, cameras, torch ([kernel #550](https://github.com/omamobile/linux-omamobile/pull/550)), haptics, NFC, GPS and fingerprint sensor, and faster screen updates; audio, sensor hub and modem support for its chip by robotosaith; and fixes from [kernel #263](https://github.com/omamobile/linux-omamobile/pull/263), [kernel #381](https://github.com/omamobile/linux-omamobile/pull/381), [kernel #472](https://github.com/omamobile/linux-omamobile/pull/472) and [kernel #510](https://github.com/omamobile/linux-omamobile/pull/510)
+
+The Assistant's language model (LFM3 1.7B, llama.cpp) and the keyboard's speech input (Whisper `base.en`, Voxtype) both run on the phone.
 
 **Building it:**
 
